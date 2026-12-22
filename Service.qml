@@ -1,0 +1,129 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+// Headless half of Screen Time: keeps the bundled tracker running for as long
+// as the shell runs, and holds the latest report it printed. The bar widget
+// reads `report` and calls refresh() when its card opens.
+Item {
+  id: root
+
+  property var shell: null
+  property var manifest: null
+
+  property var report: null
+  property bool ready: false
+  property string error: ""
+  property int restartCount: 0
+  property bool destroying: false
+
+  readonly property string trackerPath: Qt.resolvedUrl("bin/screentime.py").toString().replace(/^file:\/\//, "")
+
+  function refresh() {
+    if (tracker.running) tracker.write("report\n")
+  }
+
+  // Reports are bounded and checked before they reach the UI: names are
+  // strings of limited length and every figure is a finite number.
+  function cleanList(list) {
+    var out = []
+    if (!Array.isArray(list)) return out
+    for (var i = 0; i < list.length && i < 12; i++) {
+      var item = list[i]
+      if (!item || typeof item.name !== "string") continue
+      out.push({ name: item.name.slice(0, 40), seconds: Math.max(0, Number(item.seconds) || 0) })
+    }
+    return out
+  }
+
+  function cleanNumbers(list, max) {
+    var out = []
+    if (!Array.isArray(list)) return out
+    for (var i = 0; i < list.length && i < max; i++) out.push(Math.max(0, Number(list[i]) || 0))
+    return out
+  }
+
+  function cleanDays(list) {
+    var out = []
+    if (!Array.isArray(list)) return out
+    for (var i = 0; i < list.length && i < 31; i++) {
+      var d = list[i] || {}
+      out.push({
+        label: String(d.label || "").slice(0, 4),
+        day: Math.max(0, Number(d.day) || 0),
+        date: String(d.date || "").slice(0, 10),
+        seconds: Math.max(0, Number(d.seconds) || 0),
+        future: !!d.future
+      })
+    }
+    return out
+  }
+
+  function cleanPeriod(p) {
+    p = p || {}
+    return {
+      total: Math.max(0, Number(p.total) || 0),
+      previous: Math.max(0, Number(p.previous) || 0),
+      average: Math.max(0, Number(p.average) || 0),
+      apps: cleanList(p.apps),
+      sites: cleanList(p.sites),
+      hours: cleanNumbers(p.hours, 24),
+      currentHour: Math.max(0, Math.min(23, Number(p.currentHour) || 0)),
+      days: cleanDays(p.days)
+    }
+  }
+
+  function ingest(line) {
+    if (line.length > 200000) return
+    try {
+      var data = JSON.parse(line)
+      if (!data || typeof data !== "object") return
+      root.report = {
+        today: cleanPeriod(data.today),
+        week: cleanPeriod(data.week),
+        month: cleanPeriod(data.month)
+      }
+      root.ready = true
+      root.error = ""
+      root.restartCount = 0
+    } catch (e) {
+      root.error = "Could not read the tracker's report"
+    }
+  }
+
+  Process {
+    id: tracker
+    command: ["/usr/bin/python3", "-I", root.trackerPath, "track"]
+    clearEnvironment: true
+    environment: ({
+      "HOME": Quickshell.env("HOME") || "",
+      "PATH": Quickshell.env("PATH") || "/usr/local/bin:/usr/bin",
+      "XDG_RUNTIME_DIR": Quickshell.env("XDG_RUNTIME_DIR") || "",
+      "LANG": "C.UTF-8",
+      "LC_ALL": "C.UTF-8"
+    })
+    running: true
+    stdinEnabled: true
+    stdout: SplitParser {
+      onRead: function(line) { root.ingest(line) }
+    }
+    onExited: function(code, status) {
+      if (root.destroying) return
+      root.error = "The tracker stopped (exit " + code + "); restarting"
+      root.restartCount += 1
+      restartTimer.interval = Math.min(60000, 2000 * Math.pow(2, Math.min(5, root.restartCount)))
+      restartTimer.restart()
+    }
+  }
+
+  Timer {
+    id: restartTimer
+    repeat: false
+    onTriggered: tracker.running = true
+  }
+
+  Component.onDestruction: {
+    root.destroying = true
+    tracker.running = false
+  }
+}

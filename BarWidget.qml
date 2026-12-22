@@ -1,0 +1,145 @@
+import QtQuick
+import Quickshell
+import qs.Commons
+import qs.Commons as Commons
+import qs.Ui
+import "ui"
+
+// Screen Time: today's total in the bar; click for a card with today, this
+// week and this month: headline figures, an hourly or daily chart, and where
+// the time went by app and by website.
+BarWidget {
+  id: root
+  moduleName: "io.github.iamsauravgc.screentime"
+
+  readonly property var service: bar && bar.shell ? bar.shell.serviceFor("io.github.iamsauravgc.screentime") : null
+  readonly property var report: service ? service.report : null
+  readonly property bool ready: !!service && !!service.ready && !!report
+
+  property string tab: "today"
+
+  // The card lives in Panel.qml; these forward its lifecycle so a click, Escape
+  // and `omarchy-shell shell summon io.github.iamsauravgc.screentime` all work.
+  readonly property bool opened: panelLoader.item ? panelLoader.item.opened === true : false
+  readonly property bool popoutSwitchClosing: panelLoader.item ? panelLoader.item.popoutSwitchClosing === true : false
+
+  readonly property var current: ready ? report[tab] : null
+  readonly property int todaySeconds: ready ? report.today.total : 0
+  readonly property color fg: Commons.Color.popups.text
+
+  function open() { if (panelLoader.item) panelLoader.item.open(); if (service) service.refresh() }
+  function close() { if (panelLoader.item) panelLoader.item.close() }
+  function toggle() { if (opened) close(); else open() }
+  function closeForPopoutSwitch() { if (panelLoader.item) panelLoader.item.closeForPopoutSwitch() }
+
+  function injectPanel() {
+    if (!panelLoader.item) return
+    panelLoader.item.bar = root.bar
+    panelLoader.item.anchorItem = button
+    panelLoader.item.hostWidget = root
+  }
+  onBarChanged: injectPanel()
+
+  Loader {
+    id: panelLoader
+    active: true
+    source: Qt.resolvedUrl("Panel.qml")
+    visible: false
+    onLoaded: {
+      root.injectPanel()
+      Qt.callLater(root.injectPanel)
+    }
+  }
+
+  function fmt(seconds) {
+    var mins = Math.floor((seconds || 0) / 60)
+    var h = Math.floor(mins / 60)
+    var m = mins % 60
+    if (h > 0) return strings.t("hoursMinutes").arg(Commons.I18n.formatNumber(h)).arg((m < 10 ? "0" : "") + m)
+    return strings.t("minutes").arg(Commons.I18n.formatNumber(m))
+  }
+
+  // A run of colours around the theme's accent, for apps and websites.
+  readonly property var palette: {
+    var a = Commons.Color.accent
+    var out = []
+    var hue = a.hslHue < 0 ? 0.55 : a.hslHue
+    var sat = Math.max(0.45, a.hslSaturation)
+    var light = Math.min(0.68, Math.max(0.5, a.hslLightness))
+    for (var i = 0; i < 8; i++) out.push(Qt.hsla((hue + i * 0.125) % 1, sat, light, 1))
+    return out
+  }
+
+  function trendText(now, before, key) {
+    if (!before) return ""
+    var pct = Math.round(100 * (now - before) / before)
+    if (pct === 0) return strings.t("trendSame").arg(strings.t(key))
+    return (pct > 0 ? "▲ " : "▼ ") + strings.t("trend").arg(Math.abs(pct)).arg(strings.t(key))
+  }
+
+  function trendDirection(now, before) {
+    if (!before || now === before) return 0
+    return now > before ? 1 : -1
+  }
+
+  function peakHour(hours) {
+    var best = -1, at = -1
+    for (var i = 0; i < hours.length; i++) if (hours[i] > best) { best = hours[i]; at = i }
+    return best > 0 ? at : -1
+  }
+
+  function hourLabel(h) { return (h < 10 ? "0" : "") + h + ":00" }
+
+  readonly property var chartValues: {
+    if (!current) return []
+    if (tab === "today") return current.hours
+    var out = []
+    for (var i = 0; i < current.days.length; i++) out.push(current.days[i].seconds)
+    return out
+  }
+
+  readonly property var chartLabels: {
+    if (!current) return []
+    var out = []
+    if (tab === "today") {
+      for (var h = 0; h < 24; h++) out.push(h % 6 === 0 ? (h < 10 ? "0" : "") + h : "")
+    } else if (tab === "week") {
+      for (var i = 0; i < current.days.length; i++) out.push(current.days[i].label)
+    } else {
+      for (var j = 0; j < current.days.length; j++) {
+        var d = current.days[j].day
+        out.push(d === 1 || d % 7 === 1 ? String(d) : "")
+      }
+    }
+    return out
+  }
+
+  readonly property int chartHighlight: {
+    if (!current) return -1
+    if (tab === "today") return current.currentHour
+    for (var i = 0; i < current.days.length; i++) if (current.days[i].future) return i - 1
+    return current.days.length - 1
+  }
+
+  function chartDetail(index) {
+    if (!current || index < 0 || index >= chartValues.length) return ""
+    if (tab === "today") return hourLabel(index) + " · " + fmt(chartValues[index])
+    var d = current.days[index]
+    if (tab === "week") return d.label + " · " + fmt(d.seconds)
+    return Qt.formatDate(new Date(d.date + "T12:00:00"), "d MMM") + " · " + fmt(d.seconds)
+  }
+
+  implicitWidth: button.implicitWidth
+  implicitHeight: button.implicitHeight
+
+  Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+
+  WidgetButton {
+    id: button
+    anchors.fill: parent
+    bar: root.bar
+    text: "󰔛 " + (root.ready ? root.fmt(root.todaySeconds) : "–")
+    tooltipText: root.ready ? strings.t("tooltip").arg(root.fmt(root.todaySeconds)) : strings.t("starting")
+    onPressed: function(mouseButton) { if (mouseButton === Qt.LeftButton) root.toggle() }
+  }
+}
