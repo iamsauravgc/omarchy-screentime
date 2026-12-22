@@ -46,8 +46,8 @@
   "hours": "%1h",
   "pickups": "Pickups today",
   "pickupsADay": "Pickups a day",
-  "longestStretch": "Longest without a break",
-  "currentStretch": "Since your last break",
+  "longestStretch": "Longest stretch",
+  "currentStretch": "Current stretch",
   "breakReminder": "Break reminder",
   "breakReminderHelp": "A nudge after %1 at the screen without a break",
   "breakReminderOff": "Off · turn on for a nudge after 50m without a break"
