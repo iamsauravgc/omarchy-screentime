@@ -121,7 +121,7 @@ Panel {
               width: parent.width
               spacing: Style.space(12)
               StatBlock {
-                width: (parent.width - Style.space(12)) * 0.42
+                width: (parent.width - Style.space(12)) * 0.36
                 large: true
                 value: host.current ? host.fmt(host.current.total) : ""
                 label: host.tab === "today" ? strings.t("screenTimeToday")
@@ -132,7 +132,7 @@ Panel {
               }
               Grid {
                 id: figures
-                width: (parent.width - Style.space(12)) * 0.58
+                width: (parent.width - Style.space(12)) * 0.64
                 columns: 2
                 columnSpacing: Style.space(10)
                 rowSpacing: Style.space(6)
