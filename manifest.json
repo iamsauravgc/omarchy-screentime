@@ -2,13 +2,19 @@
   "schemaVersion": 1,
   "id": "io.github.iamsauravgc.screentime",
   "name": "Screen Time",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "saurav",
   "license": "MIT",
-  "description": "Screen time for Omarchy: today's total in the bar, and a card with daily, weekly and monthly charts and the apps and websites your time went to. Tracks locally; nothing leaves your computer.",
-  "kinds": ["service", "bar-widget"],
+  "description": "Screen time for Omarchy: today's total in the bar, a card with daily, weekly and monthly charts by app and website, daily limits with alerts, and a Sunday weekly report. Tracks locally; nothing leaves your computer.",
+  "kinds": [
+    "service",
+    "bar-widget"
+  ],
   "keepLoaded": true,
-  "entryPoints": { "service": "Service.qml", "barWidget": "BarWidget.qml" },
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "BarWidget.qml"
+  },
   "barWidget": {
     "displayName": "Screen Time",
     "description": "Today's screen time; click for charts by hour, day, app and website",

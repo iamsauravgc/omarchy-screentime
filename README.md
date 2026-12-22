@@ -22,8 +22,37 @@ Nothing else to set up: the tracker ships inside the plugin and starts with the 
 | Click the bar item | Open or close the card |
 | Today / Week / Month | Switch period |
 | Hover a bar in the chart | That hour's or day's time |
+| Hourglass beside an app or site (Today) | Set, step or remove a daily limit |
 | `Esc` | Close the card |
 | `omarchy-shell shell summon io.github.iamsauravgc.screentime` | Open it from a script or keybinding |
+
+## Daily limits
+
+On the **Today** tab, each app and website has an hourglass at the end of its row.
+Click it to set a daily limit and keep clicking to step through 15m, 30m, 1h, 2h
+and 3h; right-click steps back and middle-click removes the limit. A row with a
+limit shows `used / limit` with a progress line, and when you reach it you get
+a notification (once per day per limit) and the bar item takes the theme's
+alert colour until midnight.
+
+Limits can also be set from a terminal:
+
+```sh
+T=~/.config/omarchy/plugins/io.github.iamsauravgc.screentime/bin/screentime.py
+python3 $T limit site YouTube 1h
+python3 $T limit app Discord 45m
+python3 $T limit site YouTube off
+python3 $T limits
+```
+
+Names are the ones the card shows.
+
+## Weekly report
+
+Every Sunday from 8 pm you get one notification summarising the week: total,
+change from the week before, daily average, and your top apps and websites. If
+the computer was off then, it arrives the next time you use it. Turn it off with
+the switch at the bottom of the **Week** tab, or `python3 $T weekly off`.
 
 From a terminal, `python3 ~/.config/omarchy/plugins/io.github.iamsauravgc.screentime/bin/screentime.py report`
 prints the same summary.
@@ -48,13 +77,14 @@ tab title, so a page whose title does not name its site lands under
 
 Everything stays on your computer, in `~/.local/share/omarchy-screentime/usage.db`
 (SQLite): per day, the seconds spent per app and per site name, and per hour the
-total. Page titles and URLs are never stored. The plugin makes no network
+total, plus your limits and which notifications have been sent. Page titles and URLs are never stored. The plugin makes no network
 requests. Delete that file to start over.
 
 ## Requirements
 
 Omarchy 4 (Quattro) with its shell, and the system `python3`. The tracker reads
-`hyprctl` and the shell's own `lock` and `idle` status; all ship with Omarchy.
+`hyprctl` and the shell's own `lock` and `idle` status, and sends notifications
+with `busctl`; all ship with Omarchy.
 
 ## Configure
 

@@ -154,6 +154,11 @@ Panel {
               palette: host.palette
               formatTime: host.fmt
               otherLabel: strings.t("other")
+              limitsEditable: host.tab === "today"
+              formatLimit: host.fmtLimit
+              limitFor: function(name) { return host.limitFor("app", name) }
+              onLimitClicked: function(name, backwards) { host.cycleLimit("app", name, backwards) }
+              onLimitCleared: function(name) { host.clearLimit("app", name) }
             }
           }
 
@@ -169,7 +174,37 @@ Panel {
               palette: host.palette.slice(3).concat(host.palette.slice(0, 3))
               formatTime: host.fmt
               otherLabel: strings.t("other")
+              limitsEditable: host.tab === "today"
+              formatLimit: host.fmtLimit
+              limitFor: function(name) { return host.limitFor("site", name) }
+              onLimitClicked: function(name, backwards) { host.cycleLimit("site", name, backwards) }
+              onLimitCleared: function(name) { host.clearLimit("site", name) }
             }
+          }
+
+          Text {
+            visible: host.ready && host.tab === "today" && !!host.current && host.current.total > 0
+            width: parent.width
+            textFormat: Text.PlainText
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+            text: host.limits.length ? strings.tn("limitsSet", host.limits.length).arg(host.limits.length) + " · " + strings.t("limitHelpShort")
+                                     : strings.t("limitHelp")
+            color: host.fg
+            opacity: 0.55
+            font.family: Style.font.family
+            font.pixelSize: Style.font.caption
+          }
+
+          Toggle {
+            visible: host.ready && host.tab === "week"
+            width: parent.width
+            label: strings.t("weeklyReport")
+            description: strings.t("weeklyReportHelp")
+            checked: host.weeklyReport
+            foreground: host.fg
+            titleSize: Style.font.bodySmall
+            onClicked: if (host.service) host.service.setWeeklyReport(!host.weeklyReport)
           }
 
           Text {

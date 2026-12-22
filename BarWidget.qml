@@ -27,6 +27,40 @@ BarWidget {
   readonly property int todaySeconds: ready ? report.today.total : 0
   readonly property color fg: Commons.Color.popups.text
 
+  // Daily limits: presets an hourglass click steps through, in seconds.
+  readonly property var limitSteps: [0, 900, 1800, 3600, 7200, 10800]
+  readonly property var limits: ready ? report.limits : []
+  readonly property bool weeklyReport: ready ? report.weeklyReport : true
+  readonly property var limitsByKey: {
+    var m = {}
+    for (var i = 0; i < limits.length; i++) m[limits[i].kind + ":" + limits[i].name] = limits[i].seconds
+    return m
+  }
+  readonly property int limitsReached: {
+    var n = 0
+    for (var i = 0; i < limits.length; i++) if (limits[i].used >= limits[i].seconds) n++
+    return n
+  }
+
+  // "1h", "1h 30m", "45m": a limit is always whole minutes.
+  function fmtLimit(seconds) {
+    var mins = Math.round((seconds || 0) / 60)
+    if (mins >= 60 && mins % 60 === 0) return strings.t("hours").arg(Commons.I18n.formatNumber(mins / 60))
+    return fmt(seconds)
+  }
+
+  function limitFor(kind, name) { return limitsByKey[kind + ":" + name] || 0 }
+
+  function cycleLimit(kind, name, backwards) {
+    if (!service) return
+    var now = limitFor(kind, name)
+    var at = limitSteps.indexOf(now)
+    if (at < 0) at = 0
+    var next = limitSteps[(at + (backwards ? limitSteps.length - 1 : 1)) % limitSteps.length]
+    service.setLimit(kind, name, next)
+  }
+  function clearLimit(kind, name) { if (service) service.setLimit(kind, name, 0) }
+
   function open() { if (panelLoader.item) panelLoader.item.open(); if (service) service.refresh() }
   function close() { if (panelLoader.item) panelLoader.item.close() }
   function toggle() { if (opened) close(); else open() }
@@ -139,7 +173,11 @@ BarWidget {
     anchors.fill: parent
     bar: root.bar
     text: "󰔛 " + (root.ready ? root.fmt(root.todaySeconds) : "–")
-    tooltipText: root.ready ? strings.t("tooltip").arg(root.fmt(root.todaySeconds)) : strings.t("starting")
+    active: root.limitsReached > 0
+    tooltipText: !root.ready ? strings.t("starting")
+      : root.limitsReached > 0 ? strings.t("tooltip").arg(root.fmt(root.todaySeconds)) + "\n"
+        + strings.tn("limitsReached", root.limitsReached).arg(root.limitsReached)
+      : strings.t("tooltip").arg(root.fmt(root.todaySeconds))
     onPressed: function(mouseButton) { if (mouseButton === Qt.LeftButton) root.toggle() }
   }
 }

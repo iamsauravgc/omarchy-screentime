@@ -13,7 +13,10 @@
   "byDay": "By day",
   "averageLine": "- - average %1",
   "apps": "Apps",
-  "appCount": { "one": "%1 app", "other": "%1 apps" },
+  "appCount": {
+    "one": "%1 app",
+    "other": "%1 apps"
+  },
   "websites": "Websites",
   "inBrowsers": "in your browser",
   "other": "Other",
@@ -27,5 +30,18 @@
   "noData": "No screen time recorded yet. It counts while you use the computer.",
   "tooltip": "Screen time today: %1",
   "starting": "Starting the screen time tracker…",
-  "privacy": "Not counted while locked, idle or asleep · stored only on this computer"
+  "privacy": "Not counted while locked, idle or asleep · stored only on this computer",
+  "limitHelp": "󰔟 Click the hourglass beside an app or site to set a daily limit",
+  "limitHelpShort": "click to change, right-click to go back, middle-click to remove",
+  "limitsSet": {
+    "one": "%1 daily limit",
+    "other": "%1 daily limits"
+  },
+  "limitsReached": {
+    "one": "%1 daily limit reached",
+    "other": "%1 daily limits reached"
+  },
+  "weeklyReport": "Weekly report",
+  "weeklyReportHelp": "A summary notification every Sunday evening",
+  "hours": "%1h"
 }

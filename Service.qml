@@ -23,6 +23,30 @@ Item {
     if (tracker.running) tracker.write("report\n")
   }
 
+  // Daily limit for an app or site; seconds <= 0 clears it. The tracker checks
+  // the values again before storing them.
+  function setLimit(kind, name, seconds) {
+    if (!tracker.running || (kind !== "app" && kind !== "site") || typeof name !== "string") return
+    tracker.write(JSON.stringify({ cmd: "limit", kind: kind, name: name.slice(0, 40),
+                                   seconds: Math.max(0, Math.min(86400, Math.round(seconds) || 0)) }) + "\n")
+  }
+
+  function setWeeklyReport(on) {
+    if (tracker.running) tracker.write(JSON.stringify({ cmd: "weekly", on: !!on }) + "\n")
+  }
+
+  function cleanLimits(list) {
+    var out = []
+    if (!Array.isArray(list)) return out
+    for (var i = 0; i < list.length && i < 64; i++) {
+      var l = list[i]
+      if (!l || (l.kind !== "app" && l.kind !== "site") || typeof l.name !== "string") continue
+      out.push({ kind: l.kind, name: l.name.slice(0, 40),
+                 seconds: Math.max(0, Number(l.seconds) || 0), used: Math.max(0, Number(l.used) || 0) })
+    }
+    return out
+  }
+
   // Reports are bounded and checked before they reach the UI: names are
   // strings of limited length and every figure is a finite number.
   function cleanList(list) {
@@ -81,7 +105,9 @@ Item {
       root.report = {
         today: cleanPeriod(data.today),
         week: cleanPeriod(data.week),
-        month: cleanPeriod(data.month)
+        month: cleanPeriod(data.month),
+        limits: cleanLimits(data.limits),
+        weeklyReport: data.weeklyReport !== false
       }
       root.ready = true
       root.error = ""
