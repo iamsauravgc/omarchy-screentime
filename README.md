@@ -5,7 +5,7 @@ for a card with **today, this week and this month**: headline figures and trends
 a chart by hour or by day with your average, and a breakdown by **app** and by
 **website**, YouTube, GitHub and the rest included.
 
-![Screen Time card](preview.png)
+![Screen Time card, shown with sample data](preview.png)
 
 ## Install
 
