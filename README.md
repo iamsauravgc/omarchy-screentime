@@ -47,6 +47,23 @@ python3 $T limits
 
 Names are the ones the card shows.
 
+## Pickups and breaks
+
+The card shows how many times you came back to the screen today (**pickups**),
+your **longest stretch without a break**, and how long it has been since your
+last one. A break is at least a few minutes away: screen locked, idle, display
+off or asleep.
+
+The **break reminder** (switch on the Today tab, on by default) sends a
+notification after 50 minutes at the screen without a break, and again every
+50 minutes after that until you take one. Change the time or turn it off from
+a terminal:
+
+```sh
+python3 $T break 30m
+python3 $T break off
+```
+
 ## Weekly report
 
 Every Sunday from 8 pm you get one notification summarising the week: total,
@@ -59,7 +76,8 @@ prints the same summary.
 
 ## What is counted
 
-Every 5 seconds the tracker notes the focused app, and in a browser (Brave,
+Every 5 seconds the tracker notes the focused app (an Omarchy web app, such as
+Discord or Google Maps, under the name its launcher has), and in a browser (Brave,
 Chrome, Chromium, Firefox, Zen, LibreWolf, Vivaldi, Edge, qutebrowser) the site
 named in the tab title. Well-known sites such as YouTube, Netflix, Gmail, GitHub,
 ChatGPT, Claude, Reddit and WhatsApp are recognised by name; others are named
@@ -77,7 +95,7 @@ tab title, so a page whose title does not name its site lands under
 
 Everything stays on your computer, in `~/.local/share/omarchy-screentime/usage.db`
 (SQLite): per day, the seconds spent per app and per site name, and per hour the
-total, plus your limits and which notifications have been sent. Page titles and URLs are never stored. The plugin makes no network
+total and how many pickups and the longest stretch, plus your limits and which notifications have been sent. Page titles and URLs are never stored. The plugin makes no network
 requests. Delete that file to start over.
 
 ## Requirements

@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "io.github.iamsauravgc.screentime",
   "name": "Screen Time",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "saurav",
   "license": "MIT",
-  "description": "Screen time for Omarchy: today's total in the bar, a card with daily, weekly and monthly charts by app and website, daily limits with alerts, and a Sunday weekly report. Tracks locally; nothing leaves your computer.",
+  "description": "Screen time for Omarchy: today's total in the bar, a card with daily, weekly and monthly charts by app and website, daily limits with alerts, pickups, a break reminder, and a Sunday weekly report. Tracks locally; nothing leaves your computer.",
   "kinds": [
     "service",
     "bar-widget"

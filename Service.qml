@@ -31,6 +31,12 @@ Item {
                                    seconds: Math.max(0, Math.min(86400, Math.round(seconds) || 0)) }) + "\n")
   }
 
+  // Minutes at the screen before a break reminder; 0 turns it off.
+  function setBreakReminder(minutes) {
+    if (tracker.running) tracker.write(JSON.stringify({ cmd: "break",
+      minutes: Math.max(0, Math.min(240, Math.round(minutes) || 0)) }) + "\n")
+  }
+
   function setWeeklyReport(on) {
     if (tracker.running) tracker.write(JSON.stringify({ cmd: "weekly", on: !!on }) + "\n")
   }
@@ -89,6 +95,10 @@ Item {
       total: Math.max(0, Number(p.total) || 0),
       previous: Math.max(0, Number(p.previous) || 0),
       average: Math.max(0, Number(p.average) || 0),
+      pickups: Math.max(0, Math.round(Number(p.pickups) || 0)),
+      pickupsAverage: Math.max(0, Math.round(Number(p.pickupsAverage) || 0)),
+      longest: Math.max(0, Number(p.longest) || 0),
+      session: Math.max(0, Number(p.session) || 0),
       apps: cleanList(p.apps),
       sites: cleanList(p.sites),
       hours: cleanNumbers(p.hours, 24),
@@ -107,7 +117,8 @@ Item {
         week: cleanPeriod(data.week),
         month: cleanPeriod(data.month),
         limits: cleanLimits(data.limits),
-        weeklyReport: data.weeklyReport !== false
+        weeklyReport: data.weeklyReport !== false,
+        breakMinutes: Math.max(0, Math.min(240, Math.round(Number(data.breakMinutes) || 0)))
       }
       root.ready = true
       root.error = ""

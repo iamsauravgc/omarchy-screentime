@@ -123,6 +123,32 @@ Panel {
             }
           }
 
+          // Pickups and the longest stretch without a break
+          Card {
+            visible: host.ready && !!host.current && host.current.total > 0
+            Row {
+              width: parent.width
+              spacing: Style.space(12)
+              StatBlock {
+                width: (parent.width - Style.space(24)) / 3
+                value: host.current ? Commons.I18n.formatNumber(host.tab === "today"
+                  ? host.current.pickups : host.current.pickupsAverage) : ""
+                label: host.tab === "today" ? strings.t("pickups") : strings.t("pickupsADay")
+              }
+              StatBlock {
+                width: (parent.width - Style.space(24)) / 3
+                value: host.current ? host.fmt(host.current.longest) : ""
+                label: strings.t("longestStretch")
+              }
+              StatBlock {
+                width: (parent.width - Style.space(24)) / 3
+                visible: host.tab === "today"
+                value: host.current && host.current.session > 0 ? host.fmt(host.current.session) : "–"
+                label: strings.t("currentStretch")
+              }
+            }
+          }
+
           // Chart
           Card {
             visible: host.ready
@@ -194,6 +220,18 @@ Panel {
             opacity: 0.55
             font.family: Style.font.family
             font.pixelSize: Style.font.caption
+          }
+
+          Toggle {
+            visible: host.ready && host.tab === "today"
+            width: parent.width
+            label: strings.t("breakReminder")
+            description: host.breakMinutes > 0 ? strings.t("breakReminderHelp").arg(host.fmt(host.breakMinutes * 60))
+                                               : strings.t("breakReminderOff")
+            checked: host.breakMinutes > 0
+            foreground: host.fg
+            titleSize: Style.font.bodySmall
+            onClicked: if (host.service) host.service.setBreakReminder(host.breakMinutes > 0 ? 0 : 50)
           }
 
           Toggle {

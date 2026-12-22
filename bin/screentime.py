@@ -10,8 +10,10 @@
                                 set or clear a daily limit
   screentime.py limits          list daily limits and today's use
   screentime.py weekly on|off   the Sunday-evening weekly report notification
+  screentime.py break 50m|off   remind me to take a break after this long
+                                at the screen without one
 
-Counted: the focused app, and in a browser the site named in the tab title.
+Counted: the focused app (an Omarchy web app under its own name), and in a browser the site named in the tab title.
 Not counted: a locked screen, a display that is off, idle time as Omarchy's
 idle monitor reports it, and time asleep. Everything stays on this computer in
 ~/.local/share/omarchy-screentime/usage.db.
@@ -62,6 +64,11 @@ MAX_NAME = 40
 MAX_LIMIT = 24 * 3600
 LIMIT_KINDS = ("app", "site")
 WEEKLY_HOUR = 20        # the weekly report goes out on Sunday from 20:00
+PICKUP_AWAY = 30        # seconds away (locked, idle, display off, asleep) before
+                        # coming back counts as a new pickup
+BREAK_AWAY = 240        # seconds away that count as a break and end a session
+DEFAULT_BREAK = 50      # minutes; the break reminder's default
+MAX_BREAK = 240
 NOTIFY_GLYPH = "\U000F051B"   # md-timer_outline
 
 
@@ -82,6 +89,11 @@ def connect():
     # One row per notification already sent, so a restart never repeats one.
     con.execute("""CREATE TABLE IF NOT EXISTS sent (key TEXT PRIMARY KEY, at INTEGER NOT NULL)""")
     con.execute("""CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)""")
+    # Per day: how many times you came back to the screen, and the longest
+    # stretch (seconds) without a break.
+    con.execute("""CREATE TABLE IF NOT EXISTS daily (
+        day TEXT PRIMARY KEY, pickups INTEGER NOT NULL DEFAULT 0,
+        longest INTEGER NOT NULL DEFAULT 0)""")
     con.commit()
     return con
 
@@ -99,6 +111,22 @@ def set_setting(con, key, value):
 
 def weekly_enabled(con):
     return setting(con, "weekly", "on") == "on"
+
+
+def break_minutes(con):
+    """Minutes at the screen before a break reminder; 0 means off."""
+    try:
+        return max(0, min(MAX_BREAK, int(setting(con, "break", DEFAULT_BREAK))))
+    except ValueError:
+        return DEFAULT_BREAK
+
+
+def set_break(con, minutes):
+    minutes = int(minutes)
+    if not 0 <= minutes <= MAX_BREAK:
+        return False
+    set_setting(con, "break", minutes)
+    return True
 
 
 def set_limit(con, kind, name, seconds):
@@ -187,8 +215,65 @@ def clean(text):
     return text[:MAX_NAME]
 
 
+# Chromium-family browsers name a web app's window "<browser>-<host>__<path>-<profile>",
+# e.g. chrome-discord.com__channels_@me-Default (how omarchy-launch-webapp opens them).
+WEBAPP_CLASS = re.compile(r"^(?:chrome|chromium|brave|msedge|vivaldi|opera|helium)-([a-z0-9.-]+\.[a-z]{2,})__", re.I)
+WEBAPP_HOSTS = {
+    "youtube.com": "YouTube", "web.whatsapp.com": "WhatsApp", "chatgpt.com": "ChatGPT",
+    "claude.ai": "Claude", "x.com": "X", "mail.google.com": "Gmail", "github.com": "GitHub",
+    "app.hey.com": "HEY", "launchpad.37signals.com": "Basecamp", "discord.com": "Discord",
+}
+_webapps = {"names": None, "loaded": 0.0}
+
+
+def host_of(url):
+    m = re.match(r"^\s*https?://([^/:?#\s]+)", url or "", re.I)
+    host = m.group(1).lower() if m else ""
+    return host[4:] if host.startswith("www.") else host
+
+
+def webapp_names():
+    """host -> Name from the web-app launchers in ~/.local/share/applications,
+    so an Omarchy web app is listed under the name its launcher shows."""
+    now = time.time()
+    if _webapps["names"] is not None and now - _webapps["loaded"] < 300:
+        return _webapps["names"]
+    names = {}
+    for path in glob.glob(os.path.expanduser("~/.local/share/applications/*.desktop"))[:500]:
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                text = f.read(20000)
+        except OSError:
+            continue
+        name = re.search(r"^Name=(.+)$", text, re.M)
+        exe = re.search(r"^Exec=.*?(?:omarchy-launch-webapp\s+|--app=)[\"']?(https?://\S+?)[\"']?(?:\s|$)", text, re.M)
+        if name and exe and host_of(exe.group(1)):
+            names.setdefault(host_of(exe.group(1)), clean(name.group(1)))
+    _webapps.update(names=names, loaded=now)
+    return names
+
+
+def webapp_name(cls):
+    """The name of the web app a window class belongs to, or "" if it is none."""
+    m = WEBAPP_CLASS.match(cls or "")
+    if not m:
+        return ""
+    host = host_of("https://" + m.group(1))
+    known = webapp_names().get(host) or WEBAPP_HOSTS.get(host)
+    if known:
+        return known
+    labels = [l for l in host.split(".") if l]
+    if len(labels) < 2:
+        return ""
+    sub = labels[0] if len(labels) > 2 and labels[0] not in ("web", "app", "m", "www") else ""
+    return clean(labels[-2].capitalize() + (" " + sub.capitalize() if sub else ""))
+
+
 def pretty_app(cls):
     c = (cls or "").lower()
+    web = webapp_name(cls)
+    if web:
+        return web
     if c in BROWSERS:
         return BROWSERS[c]
     if c in APP_NAMES:
@@ -227,6 +312,54 @@ def focused(env):
     app = pretty_app(cls)
     site = site_from_title(win.get("title", ""), app) if cls.lower() in BROWSERS else ""
     return (app, site)
+
+
+# ---------------------------------------------------------------- sessions
+
+def bump_daily(con, day, pickup=False, longest=0):
+    con.execute("""INSERT INTO daily(day, pickups, longest) VALUES (?,?,?)
+        ON CONFLICT(day) DO UPDATE SET pickups = pickups + excluded.pickups,
+        longest = MAX(longest, excluded.longest)""", (day, 1 if pickup else 0, int(longest)))
+    con.commit()
+
+
+class Sessions:
+    """Pickups (coming back to the screen) and the current stretch without a
+    break, from the samples taken while you are at the screen. Wall-clock time,
+    so time asleep counts as time away."""
+
+    def __init__(self):
+        self.last_active = None     # time of the last sample at the screen
+        self.start = None           # when the current stretch began
+        self.nudges = 0             # break reminders sent this stretch
+
+    def active(self, con, env, now):
+        day = dt.date.today().isoformat()
+        away = None if self.last_active is None else now - self.last_active - INTERVAL
+        if away is None:
+            # First sample since the tracker started: a pickup only if it is
+            # the first of the day, so restarting the shell does not add one.
+            row = con.execute("SELECT pickups FROM daily WHERE day=?", (day,)).fetchone()
+            bump_daily(con, day, pickup=not (row and row[0]))
+        elif away >= PICKUP_AWAY:
+            bump_daily(con, day, pickup=True)
+        if away is None or away >= BREAK_AWAY:
+            self.start, self.nudges = now, 0
+        self.last_active = now
+        stretch = now - self.start
+        bump_daily(con, day, longest=stretch)
+        every = break_minutes(con) * 60
+        if every and stretch >= every * (self.nudges + 1):
+            self.nudges += 1
+            notify(env, "Time for a break",
+                   f"You've been at the screen for {short(stretch)} without a break. "
+                   "Look away, stand up and stretch for a few minutes.")
+
+    def current(self, now):
+        """Seconds in the current stretch, or 0 when away."""
+        if self.last_active is None or now - self.last_active > INTERVAL * 3:
+            return 0
+        return int(now - self.start)
 
 
 # ---------------------------------------------------------------- notifications
@@ -343,12 +476,17 @@ def period(con, start, end, prev_start, prev_end):
     t = total(con, s, e)
     # Average over the days tracked so far, not days before the first install.
     counted = (end - max(start, first_day(con))).days + 1
+    pickups, longest = con.execute(
+        "SELECT COALESCE(SUM(pickups),0), COALESCE(MAX(longest),0) FROM daily "
+        "WHERE day BETWEEN ? AND ?", (s, e)).fetchone()
     return {"total": t, "previous": total(con, prev_start.isoformat(), prev_end.isoformat()),
             "average": t // max(1, counted),
+            "pickups": pickups, "pickupsAverage": round(pickups / max(1, counted)),
+            "longest": longest,
             "apps": ranked(con, "app", s, e), "sites": ranked(con, "site", s, e)}
 
 
-def report(con):
+def report(con, sessions=None):
     today = dt.date.today()
     yesterday = today - dt.timedelta(days=1)
     week_start = today - dt.timedelta(days=today.weekday())
@@ -366,6 +504,7 @@ def report(con):
     day_report = period(con, today, today, yesterday, yesterday)
     day_report["hours"] = hours
     day_report["currentHour"] = dt.datetime.now().hour
+    day_report["session"] = sessions.current(time.time()) if sessions else 0
 
     week_report = period(con, week_start, today, week_start - dt.timedelta(days=7),
                          today - dt.timedelta(days=7))
@@ -377,14 +516,15 @@ def report(con):
 
     return {"generated": int(time.time()), "today": day_report,
             "week": week_report, "month": month_report,
-            "limits": limits_today(con), "weeklyReport": weekly_enabled(con)}
+            "limits": limits_today(con), "weeklyReport": weekly_enabled(con),
+            "breakMinutes": break_minutes(con)}
 
 
 # ---------------------------------------------------------------- main loops
 
-def emit(con):
+def emit(con, sessions=None):
     try:
-        sys.stdout.write(json.dumps(report(con)) + "\n")
+        sys.stdout.write(json.dumps(report(con, sessions)) + "\n")
         sys.stdout.flush()
     except BrokenPipeError:              # nobody is reading any more
         sys.exit(0)
@@ -392,7 +532,8 @@ def emit(con):
 
 def track():
     con = connect()
-    emit(con)
+    sessions = Sessions()
+    emit(con, sessions)
     last_sample = time.monotonic()
     last_report = last_sample
     while True:
@@ -402,7 +543,7 @@ def track():
             if not line:                       # the shell went away
                 return
             handle_command(con, line.strip())
-            emit(con)
+            emit(con, sessions)
             last_report = time.monotonic()
             continue
         now = time.monotonic()
@@ -413,10 +554,11 @@ def track():
             current = focused(env)
             if current:
                 add(con, current[0], current[1], int(round(gap)))
+                sessions.active(con, env, time.time())
                 check_limits(con, env)
                 check_weekly(con, env)
         if now - last_report >= REPORT_EVERY:
-            emit(con)
+            emit(con, sessions)
             last_report = now
 
 
@@ -445,6 +587,11 @@ def handle_command(con, line):
             pass
     elif msg.get("cmd") == "weekly":
         set_setting(con, "weekly", "on" if msg.get("on") else "off")
+    elif msg.get("cmd") == "break":
+        try:
+            set_break(con, int(msg.get("minutes", 0)))
+        except (TypeError, ValueError):
+            pass
 
 
 def fmt(seconds):
@@ -463,7 +610,8 @@ def main():
             return
         for key, label in (("today", "Today"), ("week", "This week"), ("month", "This month")):
             p = r[key]
-            print(f"{label}: {fmt(p['total'])}")
+            print(f"{label}: {fmt(p['total'])}   pickups {p['pickups']}"
+                  f"   longest stretch {fmt(p['longest'])}")
             for a in p["apps"][:5]:
                 print(f"   {a['name']:<22} {fmt(a['seconds'])}")
             for s in p["sites"][:5]:
@@ -483,6 +631,14 @@ def main():
         for r in rows:
             print(f"   {r['kind']:<5}{r['name']:<24} {fmt(r['used'])} of {fmt(r['seconds'])}"
                   + ("   (reached)" if r["used"] >= r["seconds"] else ""))
+    elif cmd == "break" and len(sys.argv) == 3:
+        try:
+            minutes = parse_duration(sys.argv[2]) // 60
+        except ValueError as e:
+            sys.exit(str(e))
+        if not set_break(connect(), minutes):
+            sys.exit(f"usage: screentime.py break 50m|1h|off (at most {MAX_BREAK // 60}h)")
+        print("Break reminder: " + (f"after {fmt(minutes * 60)} at the screen" if minutes else "off"))
     elif cmd == "weekly" and len(sys.argv) == 3 and sys.argv[2] in ("on", "off"):
         set_setting(connect(), "weekly", sys.argv[2])
         print(f"Weekly report: {sys.argv[2]}")
