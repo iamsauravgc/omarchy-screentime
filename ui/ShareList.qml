@@ -13,6 +13,8 @@ Column {
   property var formatTime: function(s) { return String(s) }
   property var formatLimit: formatTime
   property string otherLabel: "Other"
+  property int maxRows: -1              // legend rows shown; < 0 shows all
+  readonly property int shownRows: maxRows < 0 ? items.length : Math.min(items.length, maxRows)
 
   // Daily limits (Today only): an hourglass at the end of each row steps
   // through presets; a row with a limit shows "used / limit" and a progress line.
@@ -68,7 +70,7 @@ Column {
     width: root.width
     spacing: Style.space(5)
     Repeater {
-      model: root.items.length
+      model: root.shownRows
       delegate: Item {
         id: row
         required property int index

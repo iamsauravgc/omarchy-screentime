@@ -48,14 +48,14 @@ Panel {
           width: parent.width
           spacing: Style.space(10)
 
-          // Title row
+          // Title row: title, date, and the settings button
           Item {
             width: parent.width
             height: titleText.implicitHeight
             Text {
               id: titleText
               textFormat: Text.PlainText
-              text: "󰔛  " + strings.t("title")
+              text: "󰔛  " + strings.t("title") + (host.settingsOpen ? " · " + strings.t("settings") : "")
               color: host.fg
               font.family: Style.font.family
               font.pixelSize: Style.font.subtitle
@@ -63,17 +63,40 @@ Panel {
             }
             Text {
               textFormat: Text.PlainText
-              anchors.right: parent.right
+              anchors.right: gear.left
+              anchors.rightMargin: Style.space(10)
               anchors.verticalCenter: parent.verticalCenter
-              text: Qt.formatDate(new Date(), "dddd, d MMMM")
+              visible: !host.settingsOpen
+              text: Qt.formatDate(new Date(), "ddd, d MMM")
               color: host.fg
               opacity: 0.55
               font.family: Style.font.family
               font.pixelSize: Style.font.bodySmall
             }
+            Text {
+              id: gear
+              textFormat: Text.PlainText
+              anchors.right: parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              text: host.settingsOpen ? "󰅖" : "󰒓"
+              color: host.settingsOpen ? Commons.Color.accent : host.fg
+              opacity: gearMouse.containsMouse || host.settingsOpen ? 1 : 0.6
+              font.family: Style.font.family
+              font.pixelSize: Style.font.subtitle
+              MouseArea {
+                id: gearMouse
+                anchors.fill: parent
+                anchors.margins: -Style.space(5)
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: host.settingsOpen = !host.settingsOpen
+              }
+            }
           }
 
+          // ------------------------------------------------ main view
           Tabs {
+            visible: !host.settingsOpen
             options: [["today", strings.t("today")], ["week", strings.t("week")], ["month", strings.t("month")]]
             current: host.tab
             onPicked: function(key) { host.tab = key }
@@ -91,14 +114,14 @@ Panel {
             font.pixelSize: Style.font.bodySmall
           }
 
-          // Headline figures
+          // Summary: the total, four small figures, and the chart
           Card {
-            visible: host.ready
+            visible: host.ready && !host.settingsOpen
             Row {
               width: parent.width
               spacing: Style.space(12)
               StatBlock {
-                width: (parent.width - Style.space(24)) * 0.42
+                width: (parent.width - Style.space(12)) * 0.42
                 large: true
                 value: host.current ? host.fmt(host.current.total) : ""
                 label: host.tab === "today" ? strings.t("screenTimeToday")
@@ -107,51 +130,50 @@ Panel {
                   host.tab === "today" ? "vsYesterday" : host.tab === "week" ? "vsLastWeek" : "vsLastMonth") : ""
                 trendDirection: host.current ? host.trendDirection(host.current.total, host.current.previous) : 0
               }
-              StatBlock {
-                width: (parent.width - Style.space(24)) * 0.29
-                value: !host.current ? ""
-                  : host.tab === "today"
-                    ? (host.peakHour(host.current.hours) >= 0 ? host.hourLabel(host.peakHour(host.current.hours)) : "–")
-                    : host.fmt(host.current.average)
-                label: host.tab === "today" ? strings.t("peakHour") : strings.t("dailyAverage")
-              }
-              StatBlock {
-                width: (parent.width - Style.space(24)) * 0.29
-                value: host.current && host.current.apps.length ? host.current.apps[0].name : "–"
-                label: strings.t("topApp")
+              Grid {
+                id: figures
+                width: (parent.width - Style.space(12)) * 0.58
+                columns: 2
+                columnSpacing: Style.space(10)
+                rowSpacing: Style.space(6)
+                readonly property real cell: (width - columnSpacing) / 2
+                StatBlock {
+                  width: figures.cell
+                  compact: true
+                  value: !host.current ? ""
+                    : host.tab === "today"
+                      ? (host.peakHour(host.current.hours) >= 0 ? host.hourLabel(host.peakHour(host.current.hours)) : "–")
+                      : host.fmt(host.current.average)
+                  label: host.tab === "today" ? strings.t("peakHour") : strings.t("dailyAverage")
+                }
+                StatBlock {
+                  width: figures.cell
+                  compact: true
+                  value: host.current && host.current.apps.length ? host.current.apps[0].name : "–"
+                  label: strings.t("topApp")
+                }
+                StatBlock {
+                  width: figures.cell
+                  compact: true
+                  value: host.current ? Commons.I18n.formatNumber(host.tab === "today"
+                    ? host.current.pickups : host.current.pickupsAverage) : ""
+                  label: host.tab === "today" ? strings.t("pickupsShort") : strings.t("pickupsADay")
+                }
+                StatBlock {
+                  width: figures.cell
+                  compact: true
+                  value: host.current ? host.fmt(host.current.longest) : ""
+                  label: strings.t("longestStretch")
+                }
               }
             }
-          }
 
-          // Pickups and the longest stretch without a break
-          Card {
-            visible: host.ready && !!host.current && host.current.total > 0
-            Row {
+            Rectangle {
               width: parent.width
-              spacing: Style.space(12)
-              StatBlock {
-                width: (parent.width - Style.space(24)) / 3
-                value: host.current ? Commons.I18n.formatNumber(host.tab === "today"
-                  ? host.current.pickups : host.current.pickupsAverage) : ""
-                label: host.tab === "today" ? strings.t("pickups") : strings.t("pickupsADay")
-              }
-              StatBlock {
-                width: (parent.width - Style.space(24)) / 3
-                value: host.current ? host.fmt(host.current.longest) : ""
-                label: strings.t("longestStretch")
-              }
-              StatBlock {
-                width: (parent.width - Style.space(24)) / 3
-                visible: host.tab === "today"
-                value: host.current && host.current.session > 0 ? host.fmt(host.current.session) : "–"
-                label: strings.t("currentStretch")
-              }
+              height: 1
+              color: Util.alpha(host.fg, 0.08)
             }
-          }
 
-          // Chart
-          Card {
-            visible: host.ready
             CardHeader {
               title: host.tab === "today" ? strings.t("byHour") : strings.t("byDay")
               detail: chart.hoveredIndex >= 0 ? host.chartDetail(chart.hoveredIndex)
@@ -159,6 +181,7 @@ Panel {
             }
             BarChart {
               id: chart
+              chartHeight: Style.space(54)
               values: host.chartValues
               labels: host.chartLabels
               highlightIndex: host.chartHighlight
@@ -168,87 +191,69 @@ Panel {
             }
           }
 
-          // Apps
+          // Breakdown: apps or websites, top few first
           Card {
-            visible: host.ready && !!host.current && host.current.apps.length > 0
-            CardHeader {
-              title: strings.t("apps")
-              detail: host.current ? strings.tn("appCount", host.current.apps.length).arg(host.current.apps.length) : ""
+            visible: host.ready && !host.settingsOpen && !!host.current && host.current.apps.length > 0
+            Item {
+              width: parent.width
+              height: listSwitch.height
+              Tabs {
+                id: listSwitch
+                width: Style.space(190)
+                options: [["apps", strings.t("apps")], ["sites", strings.t("websites")]]
+                current: host.shownList
+                onPicked: function(key) { host.list = key }
+              }
+              Text {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                textFormat: Text.PlainText
+                text: !host.current ? "" : host.shownList === "sites" ? strings.t("inBrowsers")
+                  : strings.tn("appCount", host.current.apps.length).arg(host.current.apps.length)
+                color: host.fg
+                opacity: 0.55
+                font.family: Style.font.family
+                font.pixelSize: Style.font.caption
+              }
             }
             ShareList {
-              items: host.current ? host.current.apps : []
-              palette: host.palette
+              items: host.shownItems
+              maxRows: host.showAll ? -1 : host.topRows
+              palette: host.shownList === "sites" ? host.palette.slice(3).concat(host.palette.slice(0, 3)) : host.palette
               formatTime: host.fmt
               otherLabel: strings.t("other")
               limitsEditable: host.tab === "today"
               formatLimit: host.fmtLimit
-              limitFor: function(name) { return host.limitFor("app", name) }
-              onLimitClicked: function(name, backwards) { host.cycleLimit("app", name, backwards) }
-              onLimitCleared: function(name) { host.clearLimit("app", name) }
+              limitFor: function(name) { return host.limitFor(host.shownList === "sites" ? "site" : "app", name) }
+              onLimitClicked: function(name, backwards) { host.cycleLimit(host.shownList === "sites" ? "site" : "app", name, backwards) }
+              onLimitCleared: function(name) { host.clearLimit(host.shownList === "sites" ? "site" : "app", name) }
             }
-          }
-
-          // Websites
-          Card {
-            visible: host.ready && !!host.current && host.current.sites.length > 0
-            CardHeader {
-              title: strings.t("websites")
-              detail: strings.t("inBrowsers")
-            }
-            ShareList {
-              items: host.current ? host.current.sites : []
-              palette: host.palette.slice(3).concat(host.palette.slice(0, 3))
-              formatTime: host.fmt
-              otherLabel: strings.t("other")
-              limitsEditable: host.tab === "today"
-              formatLimit: host.fmtLimit
-              limitFor: function(name) { return host.limitFor("site", name) }
-              onLimitClicked: function(name, backwards) { host.cycleLimit("site", name, backwards) }
-              onLimitCleared: function(name) { host.clearLimit("site", name) }
+            Text {
+              visible: host.shownItems.length > host.topRows
+              anchors.horizontalCenter: parent.horizontalCenter
+              textFormat: Text.PlainText
+              text: host.showAll ? strings.t("showLess") : strings.t("showAll").arg(host.shownItems.length)
+              color: Commons.Color.accent
+              opacity: moreMouse.containsMouse ? 1 : 0.8
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+              font.bold: true
+              MouseArea {
+                id: moreMouse
+                anchors.fill: parent
+                anchors.margins: -Style.space(4)
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: host.showAll = !host.showAll
+              }
             }
           }
 
           Text {
-            visible: host.ready && host.tab === "today" && !!host.current && host.current.total > 0
+            visible: host.ready && !host.settingsOpen && !!host.current && host.current.total === 0
             width: parent.width
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
-            horizontalAlignment: Text.AlignHCenter
-            text: host.limits.length ? strings.tn("limitsSet", host.limits.length).arg(host.limits.length) + " · " + strings.t("limitHelpShort")
-                                     : strings.t("limitHelp")
-            color: host.fg
-            opacity: 0.55
-            font.family: Style.font.family
-            font.pixelSize: Style.font.caption
-          }
-
-          Toggle {
-            visible: host.ready && host.tab === "today"
-            width: parent.width
-            label: strings.t("breakReminder")
-            description: host.breakMinutes > 0 ? strings.t("breakReminderHelp").arg(host.fmt(host.breakMinutes * 60))
-                                               : strings.t("breakReminderOff")
-            checked: host.breakMinutes > 0
-            foreground: host.fg
-            titleSize: Style.font.bodySmall
-            onClicked: if (host.service) host.service.setBreakReminder(host.breakMinutes > 0 ? 0 : 50)
-          }
-
-          Toggle {
-            visible: host.ready && host.tab === "week"
-            width: parent.width
-            label: strings.t("weeklyReport")
-            description: strings.t("weeklyReportHelp")
-            checked: host.weeklyReport
-            foreground: host.fg
-            titleSize: Style.font.bodySmall
-            onClicked: if (host.service) host.service.setWeeklyReport(!host.weeklyReport)
-          }
-
-          Text {
-            visible: host.ready && !!host.current && host.current.total === 0
-            width: parent.width
-            textFormat: Text.PlainText
             horizontalAlignment: Text.AlignHCenter
             text: strings.t("noData")
             color: host.fg
@@ -257,16 +262,61 @@ Panel {
             font.pixelSize: Style.font.bodySmall
           }
 
-          Text {
-            width: parent.width
-            textFormat: Text.PlainText
-            wrapMode: Text.WordWrap
-            horizontalAlignment: Text.AlignHCenter
-            text: strings.t("privacy")
-            color: host.fg
-            opacity: 0.4
-            font.family: Style.font.family
-            font.pixelSize: Style.font.caption
+          // ------------------------------------------------ settings view
+          Card {
+            visible: host.ready && host.settingsOpen
+            Toggle {
+              width: parent.width
+              label: strings.t("breakReminder")
+              description: host.breakMinutes > 0 ? strings.t("breakReminderHelp").arg(host.fmt(host.breakMinutes * 60))
+                                                 : strings.t("breakReminderOff")
+              checked: host.breakMinutes > 0
+              foreground: host.fg
+              titleSize: Style.font.bodySmall
+              onClicked: if (host.service) host.service.setBreakReminder(host.breakMinutes > 0 ? 0 : 50)
+            }
+            Toggle {
+              width: parent.width
+              label: strings.t("weeklyReport")
+              description: strings.t("weeklyReportHelp")
+              checked: host.weeklyReport
+              foreground: host.fg
+              titleSize: Style.font.bodySmall
+              onClicked: if (host.service) host.service.setWeeklyReport(!host.weeklyReport)
+            }
+          }
+
+          Card {
+            visible: host.settingsOpen
+            CardHeader {
+              title: strings.t("limitsTitle")
+              detail: host.limits.length ? strings.tn("limitsSet", host.limits.length).arg(host.limits.length) : ""
+            }
+            Text {
+              width: parent.width
+              textFormat: Text.PlainText
+              wrapMode: Text.WordWrap
+              text: strings.t("limitHelp") + ": " + strings.t("limitHelpShort") + "."
+              color: host.fg
+              opacity: 0.7
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+            }
+          }
+
+          Card {
+            visible: host.settingsOpen
+            CardHeader { title: strings.t("privacyTitle") }
+            Text {
+              width: parent.width
+              textFormat: Text.PlainText
+              wrapMode: Text.WordWrap
+              text: strings.t("privacy")
+              color: host.fg
+              opacity: 0.7
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+            }
           }
         }
     }

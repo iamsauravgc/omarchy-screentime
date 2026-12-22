@@ -17,6 +17,17 @@ BarWidget {
   readonly property bool ready: !!service && !!service.ready && !!report
 
   property string tab: "today"
+  property string list: "apps"          // the breakdown shown: apps or sites
+  property bool showAll: false          // every row, not just the top few
+  property bool settingsOpen: false
+  readonly property int topRows: 5
+  onTabChanged: showAll = false
+  onListChanged: showAll = false
+  onOpenedChanged: if (!opened) { settingsOpen = false; showAll = false }
+
+  // The list on screen: websites only when there are some.
+  readonly property string shownList: current && list === "sites" && current.sites.length ? "sites" : "apps"
+  readonly property var shownItems: !current ? [] : shownList === "sites" ? current.sites : current.apps
 
   // The card lives in Panel.qml; these forward its lifecycle so a click, Escape
   // and `omarchy-shell shell summon io.github.iamsauravgc.screentime` all work.
@@ -179,6 +190,7 @@ BarWidget {
       : root.limitsReached > 0 ? strings.t("tooltip").arg(root.fmt(root.todaySeconds)) + "\n"
         + strings.tn("limitsReached", root.limitsReached).arg(root.limitsReached)
       : strings.t("tooltip").arg(root.fmt(root.todaySeconds))
+        + (root.report.today.session >= 60 ? "\n" + strings.t("sinceBreak").arg(root.fmt(root.report.today.session)) : "")
     onPressed: function(mouseButton) { if (mouseButton === Qt.LeftButton) root.toggle() }
   }
 }

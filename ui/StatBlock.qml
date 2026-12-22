@@ -12,6 +12,7 @@ Column {
   property string trend: ""
   property int trendDirection: 0          // 1 up, -1 down, 0 none
   property bool large: false
+  property bool compact: false          // a small figure in a grid
   property color foreground: Commons.Color.popups.text
 
   spacing: Style.space(1)
@@ -22,7 +23,7 @@ Column {
     text: root.value
     color: root.foreground
     font.family: Style.font.family
-    font.pixelSize: root.large ? Style.font.displayLarge : Style.font.heading
+    font.pixelSize: root.large ? Style.font.displayLarge : root.compact ? Style.font.body : Style.font.heading
     font.bold: true
     elide: Text.ElideRight
   }
