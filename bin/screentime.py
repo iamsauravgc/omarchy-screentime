@@ -74,8 +74,30 @@ NOTIFY_GLYPH = "\U000F051B"   # md-timer_outline
 
 # ---------------------------------------------------------------- storage
 
+def secure_storage():
+    """Keep the history private to this user: the folder 0700, the database
+    and any SQLite side files 0600. Also tightens history recorded by older
+    versions, which was created with the default (often world-readable) modes."""
+    os.umask(0o077)   # anything created from here on, journals included, is ours only
+    os.makedirs(DATA_DIR, mode=0o700, exist_ok=True)
+    if os.path.islink(DATA_DIR) or not os.path.isdir(DATA_DIR):
+        sys.exit(f"screentime: {DATA_DIR} is not a plain directory; refusing to use it")
+    os.chmod(DATA_DIR, 0o700)
+    for path in (DB, DB + "-journal", DB + "-wal", DB + "-shm"):
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        except FileNotFoundError:
+            continue
+        except OSError as e:
+            sys.exit(f"screentime: cannot secure {path}: {e}")
+        try:
+            os.fchmod(fd, 0o600)
+        finally:
+            os.close(fd)
+
+
 def connect():
-    os.makedirs(DATA_DIR, exist_ok=True)
+    secure_storage()
     con = sqlite3.connect(DB, timeout=10)
     con.execute("""CREATE TABLE IF NOT EXISTS usage (
         day TEXT NOT NULL, app TEXT NOT NULL, site TEXT NOT NULL DEFAULT '',

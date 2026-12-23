@@ -96,7 +96,9 @@ tab title, so a page whose title does not name its site lands under
 Everything stays on your computer, in `~/.local/share/omarchy-screentime/usage.db`
 (SQLite): per day, the seconds spent per app and per site name, and per hour the
 total and how many pickups and the longest stretch, plus your limits and which notifications have been sent. Page titles and URLs are never stored. The plugin makes no network
-requests. Delete that file to start over.
+requests. The folder and file are readable only by your user account (folder 0700,
+file 0600), and older history is locked down the same way when the tracker starts.
+Delete that file to start over.
 
 ## Requirements
 
