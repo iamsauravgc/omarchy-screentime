@@ -14,8 +14,8 @@
                                 at the screen without one
 
 Counted: the focused app (an Omarchy web app under its own name), and in a browser the site named in the tab title.
-Not counted: a locked screen, a display that is off, idle time as Omarchy's
-idle monitor reports it, and time asleep. Everything stays on this computer in
+Not counted: a locked screen, a display that is off, idle time (including when
+Stay Awake is enabled), and time asleep. Everything stays on this computer in
 ~/.local/share/omarchy-screentime/usage.db.
 """
 import datetime as dt
@@ -317,12 +317,17 @@ def site_from_title(title, browser):
     return "Other websites"
 
 
-def focused(env):
+def focused(env, service_idle=False):
     """(app, site) the user is looking at now, or None when not at the screen."""
     if run(["omarchy-shell", "lock", "isLocked"], env).lower() == "true":
         return None
     idle = run_json(["omarchy-shell", "idle", "status"], env)
-    if isinstance(idle, dict) and idle.get("idle"):
+    if isinstance(idle, dict):
+        if idle.get("idle"):
+            return None
+        if service_idle and not idle.get("appInhibitors"):
+            return None
+    elif service_idle:
         return None
     monitors = run_json(["hyprctl", "-j", "monitors"], env) or []
     if monitors and not any(m.get("dpmsStatus", True) for m in monitors):
@@ -555,6 +560,7 @@ def emit(con, sessions=None):
 def track():
     con = connect()
     sessions = Sessions()
+    state = {"idle": False}
     emit(con, sessions)
     last_sample = time.monotonic()
     last_report = last_sample
@@ -564,16 +570,16 @@ def track():
             line = sys.stdin.readline()
             if not line:                       # the shell went away
                 return
-            handle_command(con, line.strip())
-            emit(con, sessions)
-            last_report = time.monotonic()
+            if handle_command(con, line.strip(), state):
+                emit(con, sessions)
+                last_report = time.monotonic()
             continue
         now = time.monotonic()
         gap = now - last_sample
         last_sample = now
         if gap <= INTERVAL * 3:                # longer gaps are sleep or a stall
             env = hypr_env()
-            current = focused(env)
+            current = focused(env, service_idle=state["idle"])
             if current:
                 add(con, current[0], current[1], int(round(gap)))
                 sessions.active(con, env, time.time())
@@ -590,18 +596,22 @@ def short(seconds):
     return text[:-4] if text.endswith(" 00m") else text
 
 
-def handle_command(con, line):
+def handle_command(con, line, state=None):
     """Lines from the plugin: "report", or a JSON object such as
-    {"cmd": "limit", "kind": "site", "name": "YouTube", "seconds": 3600}
-    or {"cmd": "weekly", "on": false}. Anything else is ignored."""
+    {"cmd": "limit", "kind": "site", "name": "YouTube", "seconds": 3600},
+    {"cmd": "weekly", "on": false}, or {"cmd": "idle", "idle": true}.
+    Returns True if the caller should emit a fresh report."""
     if not line or line == "report" or len(line) > 1000:
-        return
+        return True
     try:
         msg = json.loads(line)
     except ValueError:
-        return
+        return True
     if not isinstance(msg, dict):
-        return
+        return True
+    if msg.get("cmd") == "idle" and state is not None:
+        state["idle"] = bool(msg.get("idle"))
+        return False
     if msg.get("cmd") == "limit" and isinstance(msg.get("name"), str):
         try:
             set_limit(con, msg.get("kind"), msg["name"], int(msg.get("seconds", 0)))
@@ -614,6 +624,7 @@ def handle_command(con, line):
             set_break(con, int(msg.get("minutes", 0)))
         except (TypeError, ValueError):
             pass
+    return True
 
 
 def fmt(seconds):
