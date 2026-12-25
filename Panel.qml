@@ -199,8 +199,8 @@ Panel {
               height: listSwitch.height
               Tabs {
                 id: listSwitch
-                width: Style.space(190)
-                options: [["apps", strings.t("apps")], ["sites", strings.t("websites")]]
+                width: Style.space(270)
+                options: [["apps", strings.t("apps")], ["sites", strings.t("websites")], ["categories", strings.t("categories")]]
                 current: host.shownList
                 onPicked: function(key) { host.list = key }
               }
@@ -208,7 +208,12 @@ Panel {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 textFormat: Text.PlainText
+                anchors.left: listSwitch.right
+                anchors.leftMargin: Style.space(8)
+                horizontalAlignment: Text.AlignRight
+                elide: Text.ElideRight
                 text: !host.current ? "" : host.shownList === "sites" ? strings.t("inBrowsers")
+                  : host.shownList === "categories" ? ""
                   : strings.tn("appCount", host.current.apps.length).arg(host.current.apps.length)
                 color: host.fg
                 opacity: 0.55
@@ -217,16 +222,35 @@ Panel {
               }
             }
             ShareList {
+              id: shareList
               items: host.shownItems
               maxRows: host.showAll ? -1 : host.topRows
               palette: host.shownList === "sites" ? host.palette.slice(3).concat(host.palette.slice(0, 3)) : host.palette
+              categoriesEditable: host.shownList !== "categories"
+              categoryIcon: host.categoryIcon
+              categoryLabel: host.categoryLabel
+              onCategoryClicked: function(name, category, backwards) {
+                host.cycleCategory(host.shownList === "sites" ? "site" : "app", name, category, backwards)
+              }
               formatTime: host.fmt
               otherLabel: strings.t("other")
-              limitsEditable: host.tab === "today"
+              limitsEditable: host.tab === "today" && host.shownList !== "categories"
               formatLimit: host.fmtLimit
               limitFor: function(name) { return host.limitFor(host.shownList === "sites" ? "site" : "app", name) }
               onLimitClicked: function(name, backwards) { host.cycleLimit(host.shownList === "sites" ? "site" : "app", name, backwards) }
               onLimitCleared: function(name) { host.clearLimit(host.shownList === "sites" ? "site" : "app", name) }
+            }
+            Text {
+              visible: host.shownList !== "categories"
+              width: parent.width
+              textFormat: Text.PlainText
+              elide: Text.ElideRight
+              text: !shareList.hint ? strings.t("categoryHelp")
+                : shareList.hintEditable ? strings.t("categoryHint").arg(shareList.hint) : shareList.hint
+              color: host.fg
+              opacity: shareList.hint ? 0.8 : 0.45
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
             }
             Text {
               visible: host.shownItems.length > host.topRows

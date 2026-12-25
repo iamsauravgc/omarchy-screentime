@@ -57,5 +57,15 @@
   "pickupsShort": "Pickups",
   "sinceBreak": "Since your last break: %1",
   "limitsTitle": "Daily limits",
-  "privacyTitle": "Privacy"
+  "privacyTitle": "Privacy",
+  "categories": "Categories",
+  "cat.work": "Work",
+  "cat.learning": "Learning",
+  "cat.social": "Social",
+  "cat.entertainment": "Entertainment",
+  "cat.communication": "Communication",
+  "cat.other": "Other",
+  "cat.browser": "Browser · split by website",
+  "categoryHelp": "Click an icon to change what an app or site counts as",
+  "categoryHint": "%1 · click for the next, right-click to go back"
 }

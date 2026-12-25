@@ -17,7 +17,7 @@ BarWidget {
   readonly property bool ready: !!service && !!service.ready && !!report
 
   property string tab: "today"
-  property string list: "apps"          // the breakdown shown: apps or sites
+  property string list: "apps"          // the breakdown shown: apps, sites or categories
   property bool showAll: false          // every row, not just the top few
   property bool settingsOpen: false
   readonly property int topRows: 5
@@ -25,9 +25,43 @@ BarWidget {
   onListChanged: showAll = false
   onOpenedChanged: if (!opened) { settingsOpen = false; showAll = false }
 
-  // The list on screen: websites only when there are some.
-  readonly property string shownList: current && list === "sites" && current.sites.length ? "sites" : "apps"
-  readonly property var shownItems: !current ? [] : shownList === "sites" ? current.sites : current.apps
+  // The list on screen: websites or categories only when there are some.
+  readonly property string shownList: !current ? "apps"
+    : list === "sites" && current.sites.length ? "sites"
+    : list === "categories" && current.categories.length ? "categories" : "apps"
+  readonly property var shownItems: {
+    if (!current) return []
+    if (shownList === "sites") return current.sites
+    if (shownList === "apps") return current.apps
+    var out = []
+    for (var i = 0; i < current.categories.length; i++) {
+      var c = current.categories[i]
+      out.push({ name: c.name, seconds: c.seconds, color: categoryColor(c.name),
+                 label: categoryIcon(c.name) + "  " + categoryLabel(c.name) })
+    }
+    return out
+  }
+
+  // Categories: fixed ids from the tracker, shown with an icon, a translated
+  // name and a colour of their own so they read the same in every period.
+  readonly property var categoryIds: ["work", "learning", "social", "entertainment", "communication", "other"]
+  readonly property var categoryIcons: ({
+    work: "\u{F00D6}", learning: "\u{F0474}", social: "\u{F000E}",
+    entertainment: "\u{F040C}", communication: "\u{F0B79}", other: "\u{F07C3}"
+  })
+  readonly property string browserIcon: "\u{F059F}"
+  function categoryIcon(id) { return categoryIcons[id] || browserIcon }
+  function categoryLabel(id) { return id ? strings.t("cat." + id) : strings.t("cat.browser") }
+  function categoryColor(id) {
+    var at = { work: 0, learning: 2, entertainment: 3, social: 5, communication: 6 }[id]
+    return at === undefined ? Util.alpha(fg, 0.3) : palette[at]
+  }
+  function cycleCategory(kind, name, current, backwards) {
+    if (!service || !current) return
+    var at = categoryIds.indexOf(current)
+    var next = categoryIds[(Math.max(0, at) + (backwards ? categoryIds.length - 1 : 1)) % categoryIds.length]
+    service.setCategory(kind, name, next)
+  }
 
   // The card lives in Panel.qml; these forward its lifecycle so a click, Escape
   // and `omarchy-shell shell summon io.github.iamsauravgc.screentime` all work.

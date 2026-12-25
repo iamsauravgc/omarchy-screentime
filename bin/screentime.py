@@ -9,6 +9,9 @@
   screentime.py limit app|site NAME 1h30m|45m|off
                                 set or clear a daily limit
   screentime.py limits          list daily limits and today's use
+  screentime.py category app|site NAME work|learning|social|entertainment|communication|other
+                                move an app or site to another category
+  screentime.py categories      today's time by category, and your choices
   screentime.py weekly on|off   the Sunday-evening weekly report notification
   screentime.py break 50m|off   remind me to take a break after this long
                                 at the screen without one
@@ -41,6 +44,7 @@ BROWSERS = {
     "librewolf": "LibreWolf", "vivaldi-stable": "Vivaldi", "microsoft-edge": "Edge",
     "org.qutebrowser.qutebrowser": "qutebrowser",
 }
+BROWSER_NAMES = set(BROWSERS.values())
 APP_NAMES = {
     "foot": "Terminal", "alacritty": "Terminal", "kitty": "Terminal",
     "com.mitchellh.ghostty": "Terminal", "org.omarchy.terminal": "Terminal",
@@ -60,6 +64,35 @@ SITES = [
     ("Stack Overflow", r"Stack Overflow"), ("Wikipedia", r"Wikipedia"),
     ("Google", r"Google Search$|^Google$"), ("Spotify", r"\bSpotify\b"),
 ]
+# Categories, in the order the card offers them. Every app and site falls in
+# one: the user's own choice if they made one, else the default below, else
+# "other". A browser is not given one: its time goes to the sites it showed.
+CATEGORIES = ("work", "learning", "social", "entertainment", "communication", "other")
+DEFAULT_CATEGORY = {
+    # apps
+    "Terminal": "work", "VS Code": "work", "Cursor": "work", "Files": "work",
+    "Obsidian": "work", "Zed": "work", "Neovim": "work", "LibreOffice": "work",
+    "Discord": "communication", "Telegram": "communication", "Signal": "communication",
+    "Slack": "communication", "Zoom": "communication",
+    "Spotify": "entertainment", "mpv": "entertainment", "Steam": "entertainment",
+    # sites (and Omarchy web apps of the same name)
+    "GitHub": "work", "Stack Overflow": "work", "ChatGPT": "work", "Claude": "work",
+    "Google": "work", "Wikipedia": "learning",
+    "YouTube": "entertainment", "Netflix": "entertainment", "Twitch": "entertainment",
+    "Facebook": "social", "Instagram": "social", "X": "social", "Reddit": "social",
+    "LinkedIn": "social",
+    "WhatsApp": "communication", "Gmail": "communication",
+    # more apps and sites, named the way they show in the card
+    "Vscode": "work", "Code": "work", "Ghostty": "work", "Kitty": "work",
+    "Notion": "work", "Figma": "work", "Jira": "work", "Confluence": "work",
+    "Linear": "work", "Vercel": "work", "Supabase": "work", "Google Cloud console": "work",
+    "Google Docs": "work", "Google Sheets": "work", "Google Drive": "work",
+    "Coursera": "learning", "Udemy": "learning", "Khan Academy": "learning",
+    "Duolingo": "learning", "MDN Web Docs": "learning", "freeCodeCamp": "learning",
+    "Prime Video": "entertainment", "Disney+": "entertainment", "Hulu": "entertainment",
+    "TikTok": "social", "Pinterest": "social", "Threads": "social", "Bluesky": "social",
+    "Messenger": "communication", "Outlook": "communication",
+}
 MAX_NAME = 40
 MAX_LIMIT = 24 * 3600
 LIMIT_KINDS = ("app", "site")
@@ -116,6 +149,10 @@ def connect():
     con.execute("""CREATE TABLE IF NOT EXISTS daily (
         day TEXT PRIMARY KEY, pickups INTEGER NOT NULL DEFAULT 0,
         longest INTEGER NOT NULL DEFAULT 0)""")
+    # Categories the user picked; anything not listed keeps its default.
+    con.execute("""CREATE TABLE IF NOT EXISTS categories (
+        kind TEXT NOT NULL, name TEXT NOT NULL, category TEXT NOT NULL,
+        PRIMARY KEY (kind, name))""")
     con.commit()
     return con
 
@@ -167,6 +204,48 @@ def set_limit(con, kind, name, seconds):
         return False
     con.commit()
     return True
+
+
+def chosen_categories(con):
+    return {(k, n): c for k, n, c in con.execute("SELECT kind, name, category FROM categories")
+            if c in CATEGORIES}
+
+
+def category_of(chosen, kind, name):
+    """The category of an app or site, or "" for a browser (its sites carry it)."""
+    if kind == "app" and name in BROWSER_NAMES:
+        return ""
+    return chosen.get((kind, name)) or DEFAULT_CATEGORY.get(name, "other")
+
+
+def set_category(con, kind, name, category):
+    """Put an app or site in a category. Picking its default forgets the choice."""
+    name = clean(name)
+    if (kind not in LIMIT_KINDS or not name or name == "Other" or category not in CATEGORIES
+            or (kind == "app" and name in BROWSER_NAMES)):
+        return False
+    if category == DEFAULT_CATEGORY.get(name, "other"):
+        con.execute("DELETE FROM categories WHERE kind=? AND name=?", (kind, name))
+    else:
+        con.execute("INSERT INTO categories(kind, name, category) VALUES (?,?,?) "
+                    "ON CONFLICT(kind, name) DO UPDATE SET category=excluded.category",
+                    (kind, name, category))
+    con.commit()
+    return True
+
+
+def by_category(con, start, end, chosen):
+    """Seconds per category between two days, largest first. Browser time is
+    split by the site on screen; everything else goes by app."""
+    sums = {}
+    for app, site, seconds in con.execute(
+            "SELECT app, site, SUM(seconds) FROM usage WHERE day BETWEEN ? AND ? "
+            "GROUP BY app, site", (start, end)):
+        cat = category_of(chosen, "site", site) if site else category_of(chosen, "app", app)
+        cat = cat or "other"
+        sums[cat] = sums.get(cat, 0) + seconds
+    return [{"name": c, "seconds": s}
+            for c, s in sorted(sums.items(), key=lambda kv: -kv[1]) if s > 0]
 
 
 def used_today(con, kind, name, day):
@@ -498,8 +577,15 @@ def first_day(con):
     return dt.date.fromisoformat(row[0]) if row and row[0] else dt.date.today()
 
 
+def tagged(rows, chosen, kind):
+    for row in rows:
+        row["category"] = "" if row["name"] == "Other" else category_of(chosen, kind, row["name"])
+    return rows
+
+
 def period(con, start, end, prev_start, prev_end):
     s, e = start.isoformat(), end.isoformat()
+    chosen = chosen_categories(con)
     t = total(con, s, e)
     # Average over the days tracked so far, not days before the first install.
     counted = (end - max(start, first_day(con))).days + 1
@@ -510,7 +596,9 @@ def period(con, start, end, prev_start, prev_end):
             "average": t // max(1, counted),
             "pickups": pickups, "pickupsAverage": round(pickups / max(1, counted)),
             "longest": longest,
-            "apps": ranked(con, "app", s, e), "sites": ranked(con, "site", s, e)}
+            "apps": tagged(ranked(con, "app", s, e), chosen, "app"),
+            "sites": tagged(ranked(con, "site", s, e), chosen, "site"),
+            "categories": by_category(con, s, e, chosen)}
 
 
 def report(con, sessions=None):
@@ -599,6 +687,7 @@ def short(seconds):
 def handle_command(con, line, state=None):
     """Lines from the plugin: "report", or a JSON object such as
     {"cmd": "limit", "kind": "site", "name": "YouTube", "seconds": 3600},
+    {"cmd": "category", "kind": "app", "name": "Discord", "category": "social"},
     {"cmd": "weekly", "on": false}, or {"cmd": "idle", "idle": true}.
     Returns True if the caller should emit a fresh report."""
     if not line or line == "report" or len(line) > 1000:
@@ -617,6 +706,8 @@ def handle_command(con, line, state=None):
             set_limit(con, msg.get("kind"), msg["name"], int(msg.get("seconds", 0)))
         except (TypeError, ValueError):
             pass
+    elif msg.get("cmd") == "category" and isinstance(msg.get("name"), str):
+        set_category(con, msg.get("kind"), msg["name"], msg.get("category"))
     elif msg.get("cmd") == "weekly":
         set_setting(con, "weekly", "on" if msg.get("on") else "off")
     elif msg.get("cmd") == "break":
@@ -645,6 +736,8 @@ def main():
             p = r[key]
             print(f"{label}: {fmt(p['total'])}   pickups {p['pickups']}"
                   f"   longest stretch {fmt(p['longest'])}")
+            if p["categories"]:
+                print("   " + ", ".join(f"{c['name']} {fmt(c['seconds'])}" for c in p["categories"]))
             for a in p["apps"][:5]:
                 print(f"   {a['name']:<22} {fmt(a['seconds'])}")
             for s in p["sites"][:5]:
@@ -664,6 +757,22 @@ def main():
         for r in rows:
             print(f"   {r['kind']:<5}{r['name']:<24} {fmt(r['used'])} of {fmt(r['seconds'])}"
                   + ("   (reached)" if r["used"] >= r["seconds"] else ""))
+    elif cmd == "category" and len(sys.argv) == 5:
+        if not set_category(connect(), sys.argv[2], sys.argv[3], sys.argv[4].lower()):
+            sys.exit("usage: screentime.py category app|site NAME " + "|".join(CATEGORIES))
+        print(f"{sys.argv[3]}: {sys.argv[4].lower()}")
+    elif cmd == "categories":
+        con = connect()
+        day = dt.date.today().isoformat()
+        rows = by_category(con, day, day, chosen_categories(con))
+        print("Today by category:" if rows else "No screen time recorded today.")
+        for r in rows:
+            print(f"   {r['name']:<15} {fmt(r['seconds'])}")
+        chosen = chosen_categories(con)
+        if chosen:
+            print("Your choices:")
+            for (kind, name), cat in sorted(chosen.items()):
+                print(f"   {kind:<5}{name:<24} {cat}")
     elif cmd == "break" and len(sys.argv) == 3:
         try:
             minutes = parse_duration(sys.argv[2]) // 60

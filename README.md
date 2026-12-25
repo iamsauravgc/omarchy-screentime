@@ -22,6 +22,8 @@ Nothing else to set up: the tracker ships inside the plugin and starts with the 
 | Click the bar item | Open or close the card |
 | Today / Week / Month | Switch period |
 | Hover a bar in the chart | That hour's or day's time |
+| Apps / Websites / Categories | Switch what the list shows |
+| Icon beside an app or site | Move it to the next category (right-click: back) |
 | Hourglass beside an app or site (Today) | Set, step or remove a daily limit |
 | `Esc` | Close the card |
 | `omarchy-shell shell summon io.github.iamsauravgc.screentime` | Open it from a script or keybinding |
@@ -46,6 +48,26 @@ python3 $T limits
 ```
 
 Names are the ones the card shows.
+
+## Categories
+
+Every app and website counts as one of **Work, Learning, Social,
+Entertainment, Communication** or **Other**. The **Categories** switch above the
+list shows how your time splits between them, for today, the week or the month.
+
+Common apps and sites are sorted for you (GitHub and the terminal under Work,
+YouTube under Entertainment, Discord under Communication, and so on). To move
+one, click the small icon beside it in the Apps or Websites list: each click
+steps to the next category, right-click steps back. Browsers have no category of
+their own; their time is split by the website on screen.
+
+From a terminal:
+
+```sh
+python3 $T category site YouTube learning
+python3 $T category app Discord social
+python3 $T categories
+```
 
 ## Pickups and breaks
 
@@ -95,7 +117,7 @@ tab title, so a page whose title does not name its site lands under
 
 Everything stays on your computer, in `~/.local/share/omarchy-screentime/usage.db`
 (SQLite): per day, the seconds spent per app and per site name, and per hour the
-total and how many pickups and the longest stretch, plus your limits and which notifications have been sent. Page titles and URLs are never stored. The plugin makes no network
+total and how many pickups and the longest stretch, plus your limits, the categories you picked and which notifications have been sent. Page titles and URLs are never stored. The plugin makes no network
 requests. The folder and file are readable only by your user account (folder 0700,
 file 0600), and older history is locked down the same way when the tracker starts.
 Delete that file to start over.
@@ -121,6 +143,7 @@ rm -rf ~/.local/share/omarchy-screentime   # also delete the recorded history
 
 ## Changelog
 
+- **1.3.0**: categories (Work, Learning, Social, Entertainment, Communication, Other) with a Categories view, and one click to move an app or site; away time is no longer counted while Stay Awake is on (thanks @aniTheDude).
 - **1.2.1**: the history folder and file are readable only by your user account.
 - **1.2.0**: Omarchy web apps listed by name, daily pickups and longest stretch, break reminder, a more compact card.
 - **1.1.0**: daily limits per app or site, and a Sunday weekly report.

@@ -7,7 +7,7 @@ import qs.Commons as Commons
 Column {
   id: root
 
-  property var items: []                // [{ name, seconds }]
+  property var items: []                // [{ name, seconds, label?, color?, category? }]
   property var palette: []
   property color foreground: Commons.Color.popups.text
   property var formatTime: function(s) { return String(s) }
@@ -25,6 +25,16 @@ Column {
   signal limitClicked(string name, bool backwards)
   signal limitCleared(string name)
 
+  // Categories (Apps and Websites lists): an icon before the time shows each
+  // row's category; clicking it steps to the next one. hint describes the icon
+  // under the pointer, for a help line beneath the list.
+  property bool categoriesEditable: false
+  property var categoryIcon: function(id) { return "" }
+  property var categoryLabel: function(id) { return id }
+  property string hint: ""
+  property bool hintEditable: false
+  signal categoryClicked(string name, string category, bool backwards)
+
   readonly property real sum: {
     var t = 0
     for (var i = 0; i < items.length; i++) t += items[i].seconds
@@ -32,6 +42,7 @@ Column {
   }
 
   function colorFor(i) {
+    if (items[i] && items[i].color) return items[i].color
     if (items[i] && items[i].name === "Other") return Util.alpha(foreground, 0.3)
     return palette.length ? palette[i % palette.length] : Commons.Color.accent
   }
@@ -95,7 +106,7 @@ Column {
           anchors.left: swatch.right
           anchors.leftMargin: Style.space(8)
           width: parent.width - swatch.width - Style.space(8) - figures.width - Style.space(8)
-          text: entry.name === "Other" ? root.otherLabel : entry.name
+          text: entry.label ? entry.label : entry.name === "Other" ? root.otherLabel : entry.name
           color: row.over ? root.warning : root.foreground
           font.family: Style.font.family
           font.pixelSize: Style.font.bodySmall
@@ -107,6 +118,39 @@ Column {
           anchors.right: parent.right
           anchors.top: parent.top
           spacing: Style.space(8)
+          Text {
+            id: tag
+            visible: root.categoriesEditable
+            readonly property bool tagged: entry.name !== "Other"
+            readonly property bool editable: tagged && !!entry.category
+            width: Style.space(14)
+            horizontalAlignment: Text.AlignHCenter
+            textFormat: Text.PlainText
+            text: tagged ? root.categoryIcon(entry.category) : ""
+            color: tagMouse.containsMouse && editable ? root.accent : root.foreground
+            opacity: tagMouse.containsMouse && editable ? 1 : (editable ? 0.55 : 0.25)
+            font.family: Style.font.family
+            font.pixelSize: Style.font.bodySmall
+            MouseArea {
+              id: tagMouse
+              anchors.fill: parent
+              anchors.margins: -Style.space(4)
+              enabled: tag.tagged
+              hoverEnabled: true
+              cursorShape: tag.editable ? Qt.PointingHandCursor : Qt.ArrowCursor
+              acceptedButtons: Qt.LeftButton | Qt.RightButton
+              onContainsMouseChanged: {
+                if (containsMouse) {
+                  root.hintEditable = tag.editable
+                  root.hint = entry.name + ": " + root.categoryLabel(entry.category)
+                }
+                else if (root.hint.indexOf(entry.name + ": ") === 0) root.hint = ""
+              }
+              onClicked: function(mouse) {
+                if (tag.editable) root.categoryClicked(entry.name, entry.category, mouse.button === Qt.RightButton)
+              }
+            }
+          }
           Text {
             textFormat: Text.PlainText
             text: root.formatTime(entry.seconds)
