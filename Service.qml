@@ -52,6 +52,16 @@ Item {
       minutes: Math.max(0, Math.min(240, Math.round(minutes) || 0)) }) + "\n")
   }
 
+  readonly property var categoryIds: ["work", "learning", "social", "entertainment", "communication", "other"]
+
+  // Move an app or site to another category. The tracker checks it again.
+  function setCategory(kind, name, category) {
+    if (!tracker.running || (kind !== "app" && kind !== "site") || typeof name !== "string"
+        || categoryIds.indexOf(category) < 0) return
+    tracker.write(JSON.stringify({ cmd: "category", kind: kind, name: name.slice(0, 40),
+                                   category: category }) + "\n")
+  }
+
   function setWeeklyReport(on) {
     if (tracker.running) tracker.write(JSON.stringify({ cmd: "weekly", on: !!on }) + "\n")
   }
@@ -76,7 +86,21 @@ Item {
     for (var i = 0; i < list.length && i < 12; i++) {
       var item = list[i]
       if (!item || typeof item.name !== "string") continue
-      out.push({ name: item.name.slice(0, 40), seconds: Math.max(0, Number(item.seconds) || 0) })
+      out.push({ name: item.name.slice(0, 40), seconds: Math.max(0, Number(item.seconds) || 0),
+                 category: categoryIds.indexOf(item.category) >= 0 ? item.category : "" })
+    }
+    return out
+  }
+
+  // Seconds per category: only known category ids, each at most once.
+  function cleanCategories(list) {
+    var out = [], seen = {}
+    if (!Array.isArray(list)) return out
+    for (var i = 0; i < list.length && i < categoryIds.length; i++) {
+      var c = list[i]
+      if (!c || categoryIds.indexOf(c.name) < 0 || seen[c.name]) continue
+      seen[c.name] = true
+      out.push({ name: c.name, seconds: Math.max(0, Number(c.seconds) || 0) })
     }
     return out
   }
@@ -116,6 +140,7 @@ Item {
       session: Math.max(0, Number(p.session) || 0),
       apps: cleanList(p.apps),
       sites: cleanList(p.sites),
+      categories: cleanCategories(p.categories),
       hours: cleanNumbers(p.hours, 24),
       currentHour: Math.max(0, Math.min(23, Number(p.currentHour) || 0)),
       days: cleanDays(p.days)
