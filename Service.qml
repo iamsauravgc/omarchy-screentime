@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 
 // Headless half of Screen Time: keeps the bundled tracker running for as long
 // as the shell runs, and holds the latest report it printed. The bar widget
@@ -18,6 +19,20 @@ Item {
   property bool destroying: false
 
   readonly property string trackerPath: Qt.resolvedUrl("bin/screentime.py").toString().replace(/^file:\/\//, "")
+  // Follow Omarchy's configured idle timeout (or 150s default) independently of Stay Awake.
+  readonly property int idleTimeoutSeconds: {
+    var cfg = shell && shell.shellConfig && shell.shellConfig.idle ? shell.shellConfig.idle : null
+    var s = cfg ? Number(cfg.screensaver) : NaN
+    var l = cfg ? Number(cfg.lock) : NaN
+    if (s > 0 && l > 0) return Math.min(s, l)
+    if (s > 0) return s
+    if (l > 0) return l
+    return 150
+  }
+
+  function syncIdle() {
+    if (tracker.running) tracker.write(JSON.stringify({ cmd: "idle", idle: !!idleMonitor.isIdle }) + "\n")
+  }
 
   function refresh() {
     if (tracker.running) tracker.write("report\n")
@@ -128,6 +143,14 @@ Item {
     }
   }
 
+  IdleMonitor {
+    id: idleMonitor
+    enabled: !root.destroying
+    timeout: Math.max(1, root.idleTimeoutSeconds)
+    respectInhibitors: true
+    onIsIdleChanged: root.syncIdle()
+  }
+
   Process {
     id: tracker
     command: ["/usr/bin/python3", "-I", root.trackerPath, "track"]
@@ -141,6 +164,7 @@ Item {
     })
     running: true
     stdinEnabled: true
+    onRunningChanged: if (running) root.syncIdle()
     stdout: SplitParser {
       onRead: function(line) { root.ingest(line) }
     }

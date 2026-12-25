@@ -84,8 +84,8 @@ ChatGPT, Claude, Reddit and WhatsApp are recognised by name; others are named
 from the end of the page title.
 
 Time is **not** counted while the screen is locked, while the display is off,
-while Omarchy's idle monitor reports you idle, or while the computer sleeps. A
-playing video keeps the idle monitor awake, so watching counts.
+while you are idle (even with Stay Awake enabled), or while the computer sleeps.
+A playing video keeps the idle monitor awake, so watching counts.
 
 Limits: only the focused window is counted, and a website is recognised from the
 tab title, so a page whose title does not name its site lands under
