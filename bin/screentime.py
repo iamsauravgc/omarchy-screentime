@@ -12,11 +12,14 @@
   screentime.py category app|site NAME work|learning|social|entertainment|communication|other
                                 move an app or site to another category
   screentime.py categories      today's time by category, and your choices
+  screentime.py forget SITE     erase a website from the history (its time
+                                moves to "Other websites")
   screentime.py weekly on|off   the Sunday-evening weekly report notification
   screentime.py break 50m|off   remind me to take a break after this long
                                 at the screen without one
 
 Counted: the focused app (an Omarchy web app under its own name), and in a browser the site named in the tab title.
+Private and incognito windows count under "Other websites", never by site name.
 Not counted: a locked screen, a display that is off, idle time (including when
 Stay Awake is enabled), and time asleep. Everything stays on this computer in
 ~/.local/share/omarchy-screentime/usage.db.
@@ -45,6 +48,13 @@ BROWSERS = {
     "org.qutebrowser.qutebrowser": "qutebrowser",
 }
 BROWSER_NAMES = set(BROWSERS.values())
+# Private / incognito windows. Brave and Chrome do not mark them in the window
+# title, but such a window opens on a "New Private Tab" / "New Incognito tab"
+# page, and Hyprland keeps that first title for the window's whole life.
+# Firefox and some others do mark the title itself.
+PRIVATE_FIRST_TITLE = re.compile(r"^(New Private Tab|New Incognito Tab|Private Browsing)", re.I)
+PRIVATE_TITLE = re.compile(r"\((Incognito|Private)\)\s*$|Private Browsing\s*$", re.I)
+PRIVATE_SITE = "Other websites"   # where private browsing time goes: no site name
 APP_NAMES = {
     "foot": "Terminal", "alacritty": "Terminal", "kitty": "Terminal",
     "com.mitchellh.ghostty": "Terminal", "org.omarchy.terminal": "Terminal",
@@ -132,6 +142,7 @@ def secure_storage():
 def connect():
     secure_storage()
     con = sqlite3.connect(DB, timeout=10)
+    con.execute("PRAGMA secure_delete=ON")   # erased rows are overwritten, not left behind
     con.execute("""CREATE TABLE IF NOT EXISTS usage (
         day TEXT NOT NULL, app TEXT NOT NULL, site TEXT NOT NULL DEFAULT '',
         seconds INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, app, site))""")
@@ -246,6 +257,32 @@ def by_category(con, start, end, chosen):
         sums[cat] = sums.get(cat, 0) + seconds
     return [{"name": c, "seconds": s}
             for c, s in sorted(sums.items(), key=lambda kv: -kv[1]) if s > 0]
+
+
+def forget_site(con, name):
+    """Erase a website from the history. Its time stays in the totals but moves
+    to "Other websites", and its category, limit and notification marks go.
+    Returns the seconds moved, or None if the name was never recorded."""
+    name = clean(name)
+    if not name or name == PRIVATE_SITE:
+        return None
+    rows = con.execute("SELECT day, app, seconds FROM usage WHERE site=?", (name,)).fetchall()
+    known = rows or con.execute("SELECT 1 FROM categories WHERE kind='site' AND name=? UNION "
+                                "SELECT 1 FROM limits WHERE kind='site' AND name=?",
+                                (name, name)).fetchone()
+    if not known:
+        return None
+    for day, app, seconds in rows:
+        con.execute("""INSERT INTO usage(day, app, site, seconds) VALUES (?,?,?,?)
+            ON CONFLICT(day, app, site) DO UPDATE SET seconds = seconds + excluded.seconds""",
+                    (day, app, PRIVATE_SITE, seconds))
+    con.execute("DELETE FROM usage WHERE site=?", (name,))
+    con.execute("DELETE FROM categories WHERE kind='site' AND name=?", (name,))
+    con.execute("DELETE FROM limits WHERE kind='site' AND name=?", (name,))
+    con.execute("DELETE FROM sent WHERE key LIKE 'limit:%:site:' || ?", (name,))
+    con.commit()
+    con.execute("VACUUM")                     # rewrite the file without the old pages
+    return sum(r[2] for r in rows)
 
 
 def used_today(con, kind, name, day):
@@ -416,8 +453,17 @@ def focused(env, service_idle=False):
         return ("Desktop", "")
     cls = win.get("class", "")
     app = pretty_app(cls)
-    site = site_from_title(win.get("title", ""), app) if cls.lower() in BROWSERS else ""
+    site = ""
+    if cls.lower() in BROWSERS:
+        site = PRIVATE_SITE if is_private(win) else site_from_title(win.get("title", ""), app)
     return (app, site)
+
+
+def is_private(win):
+    """True for a private or incognito browser window: its time is counted, but
+    never under the name of the site on screen."""
+    return bool(PRIVATE_FIRST_TITLE.match(win.get("initialTitle") or "")
+                or PRIVATE_TITLE.search(win.get("title") or ""))
 
 
 # ---------------------------------------------------------------- sessions
@@ -761,6 +807,11 @@ def main():
         if not set_category(connect(), sys.argv[2], sys.argv[3], sys.argv[4].lower()):
             sys.exit("usage: screentime.py category app|site NAME " + "|".join(CATEGORIES))
         print(f"{sys.argv[3]}: {sys.argv[4].lower()}")
+    elif cmd == "forget" and len(sys.argv) == 3:
+        moved = forget_site(connect(), sys.argv[2])
+        if moved is None:
+            sys.exit(f"No website called {sys.argv[2]!r} in the history (names are as the card shows them).")
+        print(f"Erased {sys.argv[2]}: {fmt(moved)} moved to {PRIVATE_SITE}.")
     elif cmd == "categories":
         con = connect()
         day = dt.date.today().isoformat()

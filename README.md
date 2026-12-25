@@ -122,6 +122,21 @@ requests. The folder and file are readable only by your user account (folder 070
 file 0600), and older history is locked down the same way when the tracker starts.
 Delete that file to start over.
 
+**Private browsing.** Time in a private or incognito window still counts toward
+your total, but always under "Other websites", never under the name of the site.
+Brave and Chrome do not label private windows, so the plugin recognises one by
+the "New Private Tab" / "New Incognito tab" page it opens on (Ctrl+Shift+N);
+Firefox's private windows are recognised by their title. A private window opened
+straight onto a page (for example "Open link in private window") cannot be told
+apart from a normal one.
+
+To erase a website that is already in the history (its time moves to "Other
+websites" and the name is wiped from the file):
+
+```sh
+python3 ~/.config/omarchy/plugins/io.github.iamsauravgc.screentime/bin/screentime.py forget "Site name"
+```
+
 ## Requirements
 
 Omarchy 4 (Quattro) with its shell, and the system `python3`. The tracker reads
@@ -143,6 +158,7 @@ rm -rf ~/.local/share/omarchy-screentime   # also delete the recorded history
 
 ## Changelog
 
+- **1.3.1**: private and incognito windows are never recorded by site name (their time counts under "Other websites"); `forget` erases a website from the history for good.
 - **1.3.0**: categories (Work, Learning, Social, Entertainment, Communication, Other) with a Categories view, and one click to move an app or site; away time is no longer counted while Stay Awake is on (thanks @aniTheDude).
 - **1.2.1**: the history folder and file are readable only by your user account.
 - **1.2.0**: Omarchy web apps listed by name, daily pickups and longest stretch, break reminder, a more compact card.
