@@ -119,6 +119,13 @@ omarchy plugin remove io.github.iamsauravgc.screentime
 rm -rf ~/.local/share/omarchy-screentime   # also delete the recorded history
 ```
 
+## Changelog
+
+- **1.2.1**: the history folder and file are readable only by your user account.
+- **1.2.0**: Omarchy web apps listed by name, daily pickups and longest stretch, break reminder, a more compact card.
+- **1.1.0**: daily limits per app or site, and a Sunday weekly report.
+- **1.0.0**: first release.
+
 ## License
 
 MIT
