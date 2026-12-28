@@ -124,11 +124,15 @@ Delete that file to start over.
 
 **Private browsing.** Time in a private or incognito window still counts toward
 your total, but always under "Other websites", never under the name of the site.
-Brave and Chrome do not label private windows, so the plugin recognises one by
-the "New Private Tab" / "New Incognito tab" page it opens on (Ctrl+Shift+N);
-Firefox's private windows are recognised by their title. A private window opened
-straight onto a page (for example "Open link in private window") cannot be told
-apart from a normal one.
+Brave, Chrome, Chromium, Vivaldi and Edge do not label private windows, so the
+plugin checks the browser's own saved session: these browsers save every normal
+tab there and never a private one, so a page missing from it is private, however
+its window was opened (Ctrl+Shift+N, "Open link in private window", or the
+command line). The session is only searched for the title on screen; nothing
+from it is stored. Firefox's private windows are recognised by their title. A
+new normal window's first few seconds may count under "Other websites" until
+the browser saves it, and a private page with the same title as a normal tab
+is counted by name.
 
 To erase a website that is already in the history (its time moves to "Other
 websites" and the name is wiped from the file):
@@ -158,6 +162,7 @@ rm -rf ~/.local/share/omarchy-screentime   # also delete the recorded history
 
 ## Changelog
 
+- **1.3.2**: private windows opened straight onto a page ("Open link in private window", or after a browser restart) are now recognised too, using the browser's saved session.
 - **1.3.1**: private and incognito windows are never recorded by site name (their time counts under "Other websites"); `forget` erases a website from the history for good.
 - **1.3.0**: categories (Work, Learning, Social, Entertainment, Communication, Other) with a Categories view, and one click to move an app or site; away time is no longer counted while Stay Awake is on (thanks @aniTheDude).
 - **1.2.1**: the history folder and file are readable only by your user account.
