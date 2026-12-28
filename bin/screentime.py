@@ -55,6 +55,17 @@ BROWSER_NAMES = set(BROWSERS.values())
 PRIVATE_FIRST_TITLE = re.compile(r"^(New Private Tab|New Incognito Tab|Private Browsing)", re.I)
 PRIVATE_TITLE = re.compile(r"\((Incognito|Private)\)\s*$|Private Browsing\s*$", re.I)
 PRIVATE_SITE = "Other websites"   # where private browsing time goes: no site name
+# Chromium-family browsers save every normal tab's title to Sessions/Session_*
+# a few seconds after it changes, and never save private tabs. A page whose title
+# is not there is in a private window, however that window was opened.
+SESSION_DIRS = {
+    "brave-browser": "BraveSoftware/Brave-Browser", "brave": "BraveSoftware/Brave-Browser",
+    "google-chrome": "google-chrome", "chromium": "chromium",
+    "vivaldi-stable": "vivaldi", "microsoft-edge": "microsoft-edge",
+}
+SESSION_SUFFIX = {"brave-browser": "Brave", "brave": "Brave", "google-chrome": "Google Chrome",
+                  "chromium": "Chromium", "vivaldi-stable": "Vivaldi", "microsoft-edge": "Microsoft Edge"}
+SESSION_WAIT = 4          # seconds a known normal window gets for a new page to be saved
 APP_NAMES = {
     "foot": "Terminal", "alacritty": "Terminal", "kitty": "Terminal",
     "com.mitchellh.ghostty": "Terminal", "org.omarchy.terminal": "Terminal",
@@ -462,8 +473,68 @@ def focused(env, service_idle=False):
 def is_private(win):
     """True for a private or incognito browser window: its time is counted, but
     never under the name of the site on screen."""
-    return bool(PRIVATE_FIRST_TITLE.match(win.get("initialTitle") or "")
-                or PRIVATE_TITLE.search(win.get("title") or ""))
+    if (PRIVATE_FIRST_TITLE.match(win.get("initialTitle") or "")
+            or PRIVATE_TITLE.search(win.get("title") or "")):
+        return True
+    return unsaved_tab(win)
+
+
+_session_cache = {}       # file -> (mtime, size, bytes)
+_normal_windows = set()   # windows that have shown a saved (normal) tab
+
+
+def session_bytes(cls):
+    """Every saved Session_* file of the browser, or None if it keeps none."""
+    sub = SESSION_DIRS.get(cls.lower())
+    if not sub:
+        return None
+    root = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), sub)
+    files = glob.glob(os.path.join(root, "*", "Sessions", "Session_*"))
+    if not files:
+        return None
+    chunks = []
+    for path in files:
+        try:
+            st = os.stat(path)
+            hit = _session_cache.get(path)
+            if not hit or hit[0] != st.st_mtime or hit[1] != st.st_size:
+                with open(path, "rb") as f:
+                    hit = (st.st_mtime, st.st_size, f.read())
+                _session_cache[path] = hit
+            chunks.append(hit[2])
+        except OSError:
+            continue
+    for path in list(_session_cache):
+        if path not in files:
+            del _session_cache[path]
+    return b"".join(chunks)
+
+
+def unsaved_tab(win):
+    """True when a Chromium-family window shows a page the browser has not saved
+    to its session, which it never does for private tabs."""
+    cls = win.get("class") or ""
+    if cls.lower() not in SESSION_DIRS:
+        return False
+    suffix = re.escape(SESSION_SUFFIX[cls.lower()])
+    title = re.sub(rf"\s+[-–—]\s+{suffix}(\s.*)?$", "", win.get("title") or "")
+    if not title:
+        return False
+    needle = title.encode("utf-16-le")
+    address = win.get("address") or ""
+    # A normal window's new page can take a few seconds to be saved: wait for it.
+    tries = SESSION_WAIT if address in _normal_windows else 0
+    while True:
+        data = session_bytes(cls)
+        if data is None:
+            return False            # no session files: nothing to tell by
+        if needle in data:
+            _normal_windows.add(address)
+            return False
+        if tries <= 0:
+            return True
+        tries -= 1
+        time.sleep(1)
 
 
 # ---------------------------------------------------------------- sessions
