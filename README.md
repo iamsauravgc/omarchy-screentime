@@ -25,6 +25,7 @@ Nothing else to set up: the tracker ships inside the plugin and starts with the 
 | Apps / Websites / Categories | Switch what the list shows |
 | Icon beside an app or site | Move it to the next category (right-click: back) |
 | Hourglass beside an app or site (Today) | Set, step or remove a daily limit |
+| Print receipt (Today, Week) | Save the period as a receipt picture and copy it |
 | `Esc` | Close the card |
 | `omarchy-shell shell summon io.github.iamsauravgc.screentime` | Open it from a script or keybinding |
 
@@ -68,6 +69,22 @@ python3 $T category site YouTube learning
 python3 $T category app Discord social
 python3 $T categories
 ```
+
+## Print a receipt
+
+<img src="receipt.png" alt="A screen time receipt, shown with sample data" width="360">
+
+**Print receipt**, at the bottom of the Today and Week tabs, turns the period into
+a picture: your apps and websites as the items, the total, and a barcode made of
+the hours you were at the screen. Time in a browser is listed by website, so the
+lines add up to the total. If you went over a daily limit, it is stamped on.
+
+The picture is saved in your Pictures folder and copied to the clipboard, ready
+to paste. It is drawn on your computer and is not sent anywhere. Click **With
+names** beside the button to switch to **Names hidden**, which lists only
+categories. Private windows stay under "Other websites", as on the card.
+
+No button after updating from an older version? Run `omarchy restart shell` once.
 
 ## Pickups and breaks
 
@@ -145,7 +162,7 @@ python3 ~/.config/omarchy/plugins/io.github.iamsauravgc.screentime/bin/screentim
 
 Omarchy 4 (Quattro) with its shell, and the system `python3`. The tracker reads
 `hyprctl` and the shell's own `lock` and `idle` status, and sends notifications
-with `busctl`; all ship with Omarchy.
+with `busctl`; receipts are copied with `wl-copy`. All ship with Omarchy.
 
 ## Configure
 
@@ -162,6 +179,7 @@ rm -rf ~/.local/share/omarchy-screentime   # also delete the recorded history
 
 ## Changelog
 
+- **1.4.0**: print today or this week as a receipt: a picture saved in Pictures and copied to the clipboard, with or without app and website names.
 - **1.3.2**: private windows opened straight onto a page ("Open link in private window", or after a browser restart) are now recognised too, using the browser's saved session.
 - **1.3.1**: private and incognito windows are never recorded by site name (their time counts under "Other websites"); `forget` erases a website from the history for good.
 - **1.3.0**: categories (Work, Learning, Social, Entertainment, Communication, Other) with a Categories view, and one click to move an app or site; away time is no longer counted while Stay Awake is on (thanks @aniTheDude).
@@ -172,4 +190,5 @@ rm -rf ~/.local/share/omarchy-screentime   # also delete the recorded history
 
 ## License
 
-MIT
+MIT. The receipt's fonts, Martian Mono and Familjen Grotesk, are under the SIL Open
+Font License (see `fonts/`); they are cut down to the characters and weights used.

@@ -38,6 +38,7 @@ import time
 INTERVAL = 5            # seconds between samples
 REPORT_EVERY = 30       # seconds between unprompted reports
 TOP = 8                 # apps / sites listed per period
+RECEIPT_LINES = 7       # lines on a printed receipt, the rest summed in the last
 DATA_DIR = os.path.expanduser("~/.local/share/omarchy-screentime")
 DB = os.path.join(DATA_DIR, "usage.db")
 
@@ -718,6 +719,36 @@ def period(con, start, end, prev_start, prev_end):
             "categories": by_category(con, s, e, chosen)}
 
 
+def whole_minutes(rows, minutes):
+    """Give each row whole minutes that add up to exactly `minutes`: round all
+    down, then hand the leftovers to the rows that lost the most."""
+    for row in rows:
+        row["minutes"], row["left"] = divmod(row.pop("seconds"), 60)
+    spare = minutes - sum(row["minutes"] for row in rows)
+    for row in sorted(rows, key=lambda r: -r["left"])[:max(0, spare)]:
+        row["minutes"] += 1
+    for row in rows:
+        del row["left"]
+    return [row for row in rows if row["minutes"] > 0]
+
+
+def receipt(con, start, end):
+    """What a printed receipt lists between two days. Browser time is split into
+    its websites, so nothing is counted twice, and both lists add up to the total."""
+    s, e = start.isoformat(), end.isoformat()
+    rows = [{"name": n, "seconds": sec} for n, sec in con.execute(
+        "SELECT CASE WHEN site != '' THEN site ELSE app END AS name, SUM(seconds) FROM usage "
+        "WHERE day BETWEEN ? AND ? GROUP BY name HAVING SUM(seconds) > 0 ORDER BY 2 DESC, 1", (s, e))]
+    if len(rows) > RECEIPT_LINES:
+        rest = sum(r["seconds"] for r in rows[RECEIPT_LINES - 1:])
+        rows = rows[:RECEIPT_LINES - 1] + [{"name": "", "rest": True, "seconds": rest}]
+    rows.sort(key=lambda r: (r.get("rest", False), r["name"] == PRIVATE_SITE))   # catch-alls last
+    minutes = total(con, s, e) // 60
+    return {"minutes": minutes, "start": s,
+            "items": whole_minutes(rows, minutes),
+            "categories": whole_minutes(by_category(con, s, e, chosen_categories(con)), minutes)}
+
+
 def report(con, sessions=None):
     today = dt.date.today()
     yesterday = today - dt.timedelta(days=1)
@@ -738,9 +769,12 @@ def report(con, sessions=None):
     day_report["currentHour"] = dt.datetime.now().hour
     day_report["session"] = sessions.current(time.time()) if sessions else 0
 
+    day_report["receipt"] = receipt(con, today, today)
+
     week_report = period(con, week_start, today, week_start - dt.timedelta(days=7),
                          today - dt.timedelta(days=7))
     week_report["days"] = day_series(con, week_start, 7, today)
+    week_report["receipt"] = receipt(con, week_start, today)
 
     month_report = period(con, month_start, today, prev_month_start,
                           min(prev_month_end, prev_month_start + dt.timedelta(days=today.day - 1)))
@@ -749,7 +783,8 @@ def report(con, sessions=None):
     return {"generated": int(time.time()), "today": day_report,
             "week": week_report, "month": month_report,
             "limits": limits_today(con), "weeklyReport": weekly_enabled(con),
-            "breakMinutes": break_minutes(con)}
+            "breakMinutes": break_minutes(con),
+            "receiptNames": setting(con, "receipt_names", "on") == "on"}
 
 
 # ---------------------------------------------------------------- main loops
@@ -805,7 +840,7 @@ def handle_command(con, line, state=None):
     """Lines from the plugin: "report", or a JSON object such as
     {"cmd": "limit", "kind": "site", "name": "YouTube", "seconds": 3600},
     {"cmd": "category", "kind": "app", "name": "Discord", "category": "social"},
-    {"cmd": "weekly", "on": false}, or {"cmd": "idle", "idle": true}.
+    {"cmd": "weekly", "on": false}, {"cmd": "receiptNames", "on": false}, or {"cmd": "idle", "idle": true}.
     Returns True if the caller should emit a fresh report."""
     if not line or line == "report" or len(line) > 1000:
         return True
@@ -827,6 +862,8 @@ def handle_command(con, line, state=None):
         set_category(con, msg.get("kind"), msg["name"], msg.get("category"))
     elif msg.get("cmd") == "weekly":
         set_setting(con, "weekly", "on" if msg.get("on") else "off")
+    elif msg.get("cmd") == "receiptNames":
+        set_setting(con, "receipt_names", "on" if msg.get("on") else "off")
     elif msg.get("cmd") == "break":
         try:
             set_break(con, int(msg.get("minutes", 0)))
