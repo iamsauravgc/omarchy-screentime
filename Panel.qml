@@ -43,6 +43,13 @@ Panel {
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
 
+        ReceiptPrinter {
+          id: printer
+          host: root.host
+          onOutcomeChanged: if (outcome && outcome !== "printing") outcomeShown.restart()
+        }
+        Timer { id: outcomeShown; interval: 4000; onTriggered: printer.outcome = "" }
+
         Column {
           id: column
           width: parent.width
@@ -284,6 +291,50 @@ Panel {
             opacity: 0.6
             font.family: Style.font.family
             font.pixelSize: Style.font.bodySmall
+          }
+
+          // The period as a receipt: a picture in Pictures and on the clipboard
+          Item {
+            visible: host.ready && !host.settingsOpen && (host.tab === "today" || host.tab === "week")
+              && !!host.current && !!host.current.receipt && host.current.receipt.minutes > 0
+            width: parent.width
+            height: printButton.implicitHeight
+            Button {
+              id: printButton
+              anchors.left: parent.left
+              bordered: true
+              foreground: host.fg
+              fontSize: Style.font.bodySmall
+              iconSize: Style.font.body
+              iconText: "\u{F0449}"
+              text: strings.t("receipt.print")
+              onClicked: printer.start()
+            }
+            Text {
+              anchors.left: printButton.right
+              anchors.right: parent.right
+              anchors.leftMargin: Style.space(10)
+              anchors.verticalCenter: parent.verticalCenter
+              horizontalAlignment: Text.AlignRight
+              textFormat: Text.PlainText
+              elide: Text.ElideRight
+              text: printer.outcome ? strings.t("receipt." + printer.outcome)
+                : host.receiptNames ? "\u{F0208}  " + strings.t("receipt.namesOn")
+                : "\u{F0209}  " + strings.t("receipt.namesOff")
+              color: printer.outcome === "failed" ? Commons.Color.warning : host.fg
+              opacity: namesMouse.containsMouse || printer.outcome ? 0.9 : 0.6
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+              MouseArea {
+                id: namesMouse
+                anchors.fill: parent
+                anchors.margins: -Style.space(5)
+                enabled: !printer.outcome
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: if (host.service) host.service.setReceiptNames(!host.receiptNames)
+              }
+            }
           }
 
           // ------------------------------------------------ settings view

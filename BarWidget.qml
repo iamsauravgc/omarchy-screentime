@@ -76,6 +76,7 @@ BarWidget {
   readonly property var limitSteps: [0, 900, 1800, 3600, 7200, 10800]
   readonly property var limits: ready ? report.limits : []
   readonly property bool weeklyReport: ready ? report.weeklyReport : true
+  readonly property bool receiptNames: ready ? report.receiptNames : true
   readonly property int breakMinutes: ready ? report.breakMinutes : 0
   readonly property var limitsByKey: {
     var m = {}

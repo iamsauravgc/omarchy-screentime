@@ -66,6 +66,32 @@ Item {
     if (tracker.running) tracker.write(JSON.stringify({ cmd: "weekly", on: !!on }) + "\n")
   }
 
+  // Whether a printed receipt names apps and websites, or only categories.
+  function setReceiptNames(on) {
+    if (tracker.running) tracker.write(JSON.stringify({ cmd: "receiptNames", on: !!on }) + "\n")
+  }
+
+  // The lines of a printed receipt, in whole minutes.
+  function cleanReceipt(r) {
+    r = r || {}
+    function lines(list, max) {
+      var out = []
+      if (!Array.isArray(list)) return out
+      for (var i = 0; i < list.length && out.length < max; i++) {
+        var l = list[i]
+        if (!l || typeof l.name !== "string") continue
+        out.push({ name: l.name.slice(0, 40), rest: l.rest === true, minutes: Math.max(0, Math.round(Number(l.minutes) || 0)) })
+      }
+      return out
+    }
+    return {
+      minutes: Math.max(0, Math.round(Number(r.minutes) || 0)),
+      start: /^\d{4}-\d{2}-\d{2}$/.test(r.start) ? r.start : "",
+      items: lines(r.items, 7),
+      categories: lines(r.categories, categoryIds.length).filter(function(c) { return categoryIds.indexOf(c.name) >= 0 })
+    }
+  }
+
   function cleanLimits(list) {
     var out = []
     if (!Array.isArray(list)) return out
@@ -143,7 +169,8 @@ Item {
       categories: cleanCategories(p.categories),
       hours: cleanNumbers(p.hours, 24),
       currentHour: Math.max(0, Math.min(23, Number(p.currentHour) || 0)),
-      days: cleanDays(p.days)
+      days: cleanDays(p.days),
+      receipt: cleanReceipt(p.receipt)
     }
   }
 
@@ -158,6 +185,7 @@ Item {
         month: cleanPeriod(data.month),
         limits: cleanLimits(data.limits),
         weeklyReport: data.weeklyReport !== false,
+        receiptNames: data.receiptNames !== false,
         breakMinutes: Math.max(0, Math.min(240, Math.round(Number(data.breakMinutes) || 0)))
       }
       root.ready = true
